@@ -1,0 +1,9 @@
+/instance/*
+!/instance/config.example.py
+.idea/**
+**/*.sqlite3
+__pycache__/
+*.py[cod]
+venv/
+.venv/
+*.sqlite3-*

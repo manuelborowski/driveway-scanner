@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Received beacons · Driveway Scanner</title>
+  <style>
+    :root { color-scheme: dark; --bg: #101413; --panel: #191f1d; --line: #2b3531; --muted: #9aa8a1; --ink: #edf4ef; --mint: #a7e4c4; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: radial-gradient(ellipse at 75% -20%, #263c32 0, transparent 38%), var(--bg); color: var(--ink); font: 15px/1.5 Inter, ui-sans-serif, system-ui, sans-serif; }
+    main { max-width: 1050px; margin: auto; padding: 48px 24px 80px; }
+    header { display: flex; justify-content: space-between; align-items: end; gap: 20px; margin-bottom: 32px; }
+    .eyebrow { color: var(--mint); font-size: 12px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }
+    h1 { font-size: clamp(32px, 5vw, 48px); line-height: 1.1; letter-spacing: -.04em; margin: 8px 0; }
+    p { color: var(--muted); margin: 0; }
+    .nav-links { display: flex; gap: 16px; }
+    a { color: var(--mint); font-size: 13px; text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .section-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 13px; }
+    h2 { font-size: 20px; letter-spacing: -.02em; margin: 0; }
+    .count { color: var(--muted); font-size: 13px; }
+    .panel { overflow-x: auto; background: color-mix(in srgb, var(--panel) 95%, transparent); border: 1px solid var(--line); border-radius: 14px; padding: 8px 20px; }
+    table { width: 100%; border-collapse: collapse; min-width: 600px; }
+    th, td { border-bottom: 1px solid var(--line); padding: 12px 8px; text-align: left; }
+    th { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .08em; }
+    tr:last-child td { border-bottom: 0; }
+    .empty { color: var(--muted); padding: 28px 8px; text-align: center; }
+    @media (max-width: 700px) { main { padding: 30px 16px 55px; } header { align-items: start; flex-direction: column; } }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <div><div class="eyebrow">Scanner network</div><h1>Received beacons</h1><p>Live beacon observations delivered by scanner callbacks.</p></div>
+    <nav class="nav-links"><a href="/">Configuration</a><a href="/received">Received beacons</a><span id="version" class="count"></span></nav>
+  </header>
+  <div class="section-head"><h2>Latest observations</h2><span id="count" class="count"></span></div>
+  <div class="panel"><div id="observations"></div></div>
+</main>
+<script src="/static/js/received.js" defer></script>
+<script src="/static/js/version.js" defer></script>
+</body>
+</html>

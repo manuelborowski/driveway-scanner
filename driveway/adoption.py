@@ -1,0 +1,100 @@
+"""UDP multicast listener for scanner adoption announcements."""
+
+import json
+import logging
+import socket
+import sqlite3
+import threading
+from typing import Any
+
+from driveway.config import ADOPT_GROUP, ADOPT_INTERFACE, ADOPT_PORT
+from driveway.database import connect_db
+
+logger = logging.getLogger("driveway.adoption")
+
+
+def record_adoption(packet: dict[str, Any], address: tuple[str, int]) -> bool:
+    scanner_id = packet.get("scanner_id")
+    ip_address = packet.get("ip_address") or address[0]
+    api_port = packet.get("api_port", 80)
+    if packet.get("type") != "adopt" or not isinstance(scanner_id, str) or not scanner_id.strip():
+        return False
+    try:
+        api_port = int(api_port)
+        socket.inet_aton(str(ip_address))
+        if not 1 <= api_port <= 65535:
+            return False
+    except (ValueError, OSError, TypeError):
+        return False
+    with connect_db() as db:
+        db.execute("""
+            INSERT INTO nodes(scanner_id, ip_address, api_port) VALUES (?, ?, ?)
+            ON CONFLICT(scanner_id) DO UPDATE SET ip_address=excluded.ip_address,
+                api_port=excluded.api_port, last_seen=CURRENT_TIMESTAMP
+        """, (scanner_id.strip(), str(ip_address), api_port))
+    return True
+
+
+def get_adoption_interfaces() -> list[str]:
+    if ADOPT_INTERFACE:
+        return [ADOPT_INTERFACE]
+    try:
+        import psutil
+
+        addresses = {
+            item.address for items in psutil.net_if_addrs().values() for item in items
+            if item.family == socket.AF_INET and not item.address.startswith("127.")
+        }
+        if addresses:
+            return sorted(addresses)
+    except ImportError:
+        pass
+    try:
+        return sorted({item[4][0] for item in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET)
+                       if not item[4][0].startswith("127.")}) or ["0.0.0.0"]
+    except OSError:
+        return ["0.0.0.0"]
+
+
+def adoption_listener(stop_event: threading.Event) -> None:
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
+    sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    try:
+        sock.bind(("", ADOPT_PORT))
+        interfaces = get_adoption_interfaces()
+        joined = []
+        for interface in interfaces:
+            try:
+                membership = socket.inet_aton(ADOPT_GROUP) + socket.inet_aton(interface)
+                sock.setsockopt(socket.IPPROTO_IP, socket.IP_ADD_MEMBERSHIP, membership)
+                joined.append(interface)
+            except OSError as exc:
+                logger.warning("Could not join adoption multicast on %s: %s", interface, exc)
+        if not joined and interfaces != ["0.0.0.0"]:
+            try:
+                membership = socket.inet_aton(ADOPT_GROUP) + socket.inet_aton("0.0.0.0")
+                sock.setsockopt(socket.IPPROTO_IP, socket.IP_ADD_MEMBERSHIP, membership)
+                joined.append("0.0.0.0 (default interface)")
+            except OSError as exc:
+                logger.error("Could not join adoption multicast on any interface: %s", exc)
+                return
+        sock.settimeout(1)
+        logger.info("Listening for node adoption on %s:%s via interface(s) %s", ADOPT_GROUP, ADOPT_PORT, ", ".join(joined))
+        while not stop_event.is_set():
+            try:
+                data, address = sock.recvfrom(2048)
+                packet = json.loads(data.decode("utf-8"))
+                if record_adoption(packet, address):
+                    logger.info("Adopted/refreshed node %s at %s:%s", packet.get("scanner_id"), packet.get("ip_address"), packet.get("api_port", 80))
+                else:
+                    logger.warning("Ignored invalid adoption packet from %s: %r", address, packet)
+            except socket.timeout:
+                continue
+            except (UnicodeDecodeError, json.JSONDecodeError, sqlite3.Error) as exc:
+                logger.warning("Could not parse adoption packet from %s: %s", address, exc)
+                continue
+    except OSError as exc:
+        if not stop_event.is_set():
+            logger.exception("Adoption listener unavailable on UDP %s: %s", ADOPT_PORT, exc)
+    finally:
+        sock.close()

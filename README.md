@@ -1,11 +1,11 @@
 # Driveway Scanner server
 
-A small FastAPI and SQLite service for adopting `driveway-scanner-node` devices, managing their receiver settings, and distributing BLE beacon filters.
+A small FastAPI and SQLite service for adopting `driveway-scanner-node` and `garage-node` devices, managing their receiver settings, and distributing BLE beacon filters.
 
 ## Project layout
 
 - `app.py` is the Uvicorn entry point (`app:app`).
-- `driveway/api/` contains the node, beacon-filter, and observation routes.
+- `driveway/api/` contains the scanner node, garage node, beacon-filter, and callback routes.
 - `driveway/adoption.py` handles multicast adoption packets.
 - `driveway/database.py`, `driveway/schemas.py`, and `driveway/*_service.py` hold persistence, request models, and shared operations.
 - `version.txt` lists one version per line (`0.1: initial version`); the highest one is shown on both pages.
@@ -37,6 +37,7 @@ WEB_PORT = 5124
 CALLBACK_BASE_URL = ""
 HEARTBEAT_TIMEOUT_SECONDS = 10
 NODE_HEARTBEAT_INTERVAL_SECONDS = 5
+GARAGE_HEARTBEAT_TIMEOUT_SECONDS = 75
 ```
 
 `DB_PATH`, `ADOPT_GROUP`, `ADOPT_PORT`, and `WEB_PORT` are required and have no built-in defaults. A relative `DB_PATH` is resolved from the project directory. The remaining settings are optional.
@@ -47,9 +48,19 @@ NODE_HEARTBEAT_INTERVAL_SECONDS = 5
 
 The server listens for UDP multicast announcements on `239.255.51.35:5124`, matching the preliminary node firmware's `adopt_port`. The browser/API also uses port 5124 over TCP. Ensure the host firewall and network allow both TCP and multicast UDP. The listener automatically joins on the PC's non-loopback IPv4 interfaces. Change `ADOPT_PORT` in `instance/config.py` only if you later change the firmware port. To override interface detection, set `ADOPT_INTERFACE` there to a specific LAN IPv4 address.
 
-When a valid `{"type":"adopt", "scanner_id":"...", "ip_address":"...", "api_port":80}` packet arrives, the server inserts or refreshes the node's address and last-seen timestamp. Settings are sent to the node at `PATCH http://<ip>:<api_port>/api/v1/settings`. The node itself must be on the server's reachable network.
+The `node` field of an announcement gives the node type, `scanner` or `garage`. Packets without it, such as those from older scanner firmware, are ignored. When a valid `{"node":"scanner", "scanner_id":"...", "ip_address":"...", "api_port":80}` packet arrives, the server inserts or refreshes the node's address and last-seen timestamp. Settings are sent to the node at `PATCH http://<ip>:<api_port>/api/v1/settings`. The node itself must be on the server's reachable network.
 
-Beacon filters are saved in SQLite and sent as `beacon_filters` to each node with `adopted=true`. Settings include `scanner_id`, `beacon_callback_url`, `heartbeat_callback_url`, and `adopted`; scanner ID changes are applied to the device and tracked by the server.
+Beacon filters are saved in SQLite and sent as `beacon_filters` to a node when it is adopted, and to each node with `adopted=true` when a filter changes. The server also checks the filters saved on a node, and replaces them if they differ, at the first heartbeat after the node powers up, after the server restarts, or after a change could not be delivered. It recognizes a power-up by the `uptime_seconds` in the heartbeat, so the node's heartbeat callback must point to this server. If the node has a new IP address by then, the server stores that too. Settings include `scanner_id`, `beacon_callback_url`, `heartbeat_callback_url`, and `adopted`; scanner ID changes are applied to the device and tracked by the server.
+
+## Garage nodes
+
+A `garage-node` announces itself on the same multicast group and port while it is in orphan mode, with `{"node":"garage", "ip":"...", "hostname":"..."}`. It then appears under **Adopting nodes**. To put a node in orphan mode, hold its GP9 button for 10 to 15 seconds or send `POST /api/v1/mode` with `mode=orphan`.
+
+Adoption checks that the device at the announced address still has the same hostname. It then subscribes this server to the node's `port` (door), `light` and `heartbeat` topics at `http://<server-ip>:5124/api/v1/callbacks/garage` and sets the node to active mode, which ends the announcements. `CALLBACK_BASE_URL` applies here too.
+
+Each saved garage node shows its door position, light, mode and firmware version, and has one editable callback URL per topic. Clear a URL to end that subscription. The `logging` topic is empty by default because this server does not store the log, but you can enter another receiver. Clear **Adopted** and save to return the node to orphan mode. Deleting a node only removes it from this server, so it must be put in orphan mode again before it can be adopted.
+
+Nodes are stored by hostname in the `garage_nodes` table. The hostname can only be changed on the node's own setup page, and a renamed node must be adopted again. If a node gets a new IP address, its next callback updates it here. The node sends a heartbeat every 30 seconds, and its border turns orange when nothing has arrived within `GARAGE_HEARTBEAT_TIMEOUT_SECONDS` (default 75).
 
 ## Received beacon callbacks
 

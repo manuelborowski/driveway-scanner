@@ -4,24 +4,22 @@ async function api(path, options = {}) {
   const response = await fetch(path, {headers: {'Content-Type': 'application/json'}, ...options});
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));
-    throw new Error(body.detail || `Request failed (${response.status})`);
+    const detail = Array.isArray(body.detail) ? body.detail.map((item) => item.msg).join('; ') : body.detail;
+    throw new Error(detail || `Request failed (${response.status})`);
   }
   return response.status === 204 ? null : response.json();
 }
 
-async function refresh(forceNodeRender = false, forceBeaconRender = false) {
-  const [nodes, beacons] = await Promise.all([api('/api/nodes'), api('/api/beacons')]);
+async function refresh(forceNodeRender = false, forceBeaconRender = false, forceGarageRender = false) {
+  const [nodes, beacons, garages] = await Promise.all([api('/api/nodes'), api('/api/beacons'), api('/api/garage-nodes')]);
   const adopting = nodes.filter((node) => !node.adopted);
   const saved = nodes.filter((node) => node.adopted);
-  const nodeForms = [...document.querySelectorAll('.node-form')];
+  const adoptingGarages = garages.filter((node) => !node.adopted);
+  renderAdopting(adopting, adoptingGarages);
+  renderGarages(garages.filter((node) => node.adopted), forceGarageRender);
+  const nodeForms = [...document.querySelectorAll('#nodes .node-form')];
   const preserveEdits = !forceNodeRender && nodeForms.some((form) => form.dataset.dirty === 'true' || form.contains(document.activeElement));
   if (!preserveEdits) {
-    document.querySelector('#adopting-count').textContent = `${adopting.length} waiting`;
-    document.querySelector('#adopting-nodes').innerHTML = adopting.length ? adopting.map((node) => `
-      <article class="adopting-row"><div><div class="node-name">${esc(node.scanner_id)}</div>
-      <div class="node-meta">${esc(node.ip_address)}:${esc(node.api_port)} · Seen ${esc(node.last_seen)}</div></div>
-      <button type="button" data-adopt-node="${esc(node.scanner_id)}">Adopt node</button></article>`).join('') :
-      '<div class="empty">No nodes are currently announcing for adoption.</div>';
     document.querySelector('#node-count').textContent = `${saved.length} saved`;
     document.querySelector('#nodes').innerHTML = saved.length ? saved.map((node) => `
       <article class="node-card ${node.heartbeat_ok ? 'node-heartbeat-ok' : 'node-heartbeat-stale'}" data-scanner-id="${esc(node.scanner_id)}"><div class="node-top"><div><div class="node-name">${esc(node.scanner_id)}</div>
@@ -36,25 +34,12 @@ async function refresh(forceNodeRender = false, forceBeaconRender = false) {
         <label>Heartbeat callback URL<input name="heartbeat_callback_url" type="url" placeholder="http://server:5124/api/v1/callbacks/heartbeat" value="${esc(node.heartbeat_callback_url)}"></label>
         <div class="save-row"><label class="toggle"><input name="adopted" type="checkbox" checked> Adopted</label><button type="submit">Save settings</button></div>
       </form></article>`).join('') : '<div class="empty">No saved nodes yet. Adopt an announcing node to add it here.</div>';
-    document.querySelectorAll('.node-form').forEach((form) => {
+    document.querySelectorAll('#nodes .node-form').forEach((form) => {
       form.addEventListener('submit', saveNode);
       form.addEventListener('input', () => { form.dataset.dirty = 'true'; });
       form.addEventListener('change', () => { form.dataset.dirty = 'true'; });
     });
-    document.querySelectorAll('[data-adopt-node]').forEach((button) => button.addEventListener('click', adoptNode));
-    document.querySelectorAll('.node-list article').forEach((card) => card.addEventListener('contextmenu', (event) => {
-      event.preventDefault();
-      closeNodeMenus();
-      const menu = card.querySelector('.context-menu');
-      if (menu) menu.hidden = false;
-    }));
-    document.querySelectorAll('.menu-trigger').forEach((button) => button.addEventListener('click', (event) => {
-      event.stopPropagation();
-      const menu = button.parentElement.querySelector('.context-menu');
-      const wasOpen = !menu.hidden;
-      closeNodeMenus();
-      menu.hidden = wasOpen;
-    }));
+    bindNodeMenus(document.querySelector('#nodes'));
     document.querySelectorAll('[data-delete-node]').forEach((button) => button.addEventListener('click', deleteNode));
   }
   updateHeartbeatStatus(saved);
@@ -76,6 +61,33 @@ async function refresh(forceNodeRender = false, forceBeaconRender = false) {
     });
     document.querySelectorAll('[data-delete]').forEach((button) => button.addEventListener('click', removeBeacon));
   }
+}
+
+function renderAdopting(scanners, garages) {
+  const container = document.querySelector('#adopting-nodes');
+  document.querySelector('#adopting-count').textContent = `${scanners.length + garages.length} waiting`;
+  const rows = scanners.map((node) => `
+    <article class="adopting-row"><div><div class="node-name">${esc(node.scanner_id)} <span class="badge">Scanner</span></div>
+    <div class="node-meta">${esc(node.ip_address)}:${esc(node.api_port)} · Seen ${esc(node.last_seen)}</div></div>
+    <button type="button" data-adopt-node="${esc(node.scanner_id)}">Adopt node</button></article>`).concat(garages.map(adoptingGarageHtml));
+  container.innerHTML = rows.join('') || '<div class="empty">No nodes are currently announcing for adoption.</div>';
+  container.querySelectorAll('[data-adopt-node]').forEach((button) => button.addEventListener('click', adoptNode));
+  container.querySelectorAll('[data-adopt-garage]').forEach((button) => button.addEventListener('click', adoptGarage));
+}
+
+function bindNodeMenus(container) {
+  container.querySelectorAll('article').forEach((card) => card.addEventListener('contextmenu', (event) => {
+    event.preventDefault();
+    closeNodeMenus();
+    card.querySelector('.context-menu').hidden = false;
+  }));
+  container.querySelectorAll('.menu-trigger').forEach((button) => button.addEventListener('click', (event) => {
+    event.stopPropagation();
+    const menu = button.parentElement.querySelector('.context-menu');
+    const wasOpen = !menu.hidden;
+    closeNodeMenus();
+    menu.hidden = wasOpen;
+  }));
 }
 
 function heartbeatText(node) {
@@ -130,7 +142,7 @@ async function adoptNode(event) {
   notice.textContent = '';
   try {
     await api(`/api/nodes/${encodeURIComponent(scannerId)}`, {method: 'PATCH', body: JSON.stringify({adopted: true})});
-    notice.textContent = `${scannerId} adopted; beacon and heartbeat callbacks configured.`;
+    notice.textContent = `${scannerId} adopted; callbacks and beacon filters configured.`;
     await refresh(true);
   } catch (error) {
     notice.textContent = error.message;

@@ -25,6 +25,16 @@ def init_db() -> None:
                 adopted INTEGER NOT NULL DEFAULT 0,
                 last_seen TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
             );
+            CREATE TABLE IF NOT EXISTS garage_nodes (
+                hostname TEXT PRIMARY KEY,
+                ip_address TEXT NOT NULL,
+                port_callback_url TEXT NOT NULL DEFAULT '',
+                light_callback_url TEXT NOT NULL DEFAULT '',
+                heartbeat_callback_url TEXT NOT NULL DEFAULT '',
+                logging_callback_url TEXT NOT NULL DEFAULT '',
+                adopted INTEGER NOT NULL DEFAULT 0,
+                last_seen TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
             CREATE TABLE IF NOT EXISTS beacons (
                 mac_address TEXT PRIMARY KEY,
                 min_rssi INTEGER NOT NULL CHECK(min_rssi BETWEEN -127 AND 0)

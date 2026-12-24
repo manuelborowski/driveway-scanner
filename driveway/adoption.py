@@ -1,23 +1,37 @@
-"""UDP multicast listener for scanner adoption announcements."""
+"""UDP multicast listener for scanner and garage node announcements."""
 
 import json
 import logging
 import socket
 import sqlite3
 import threading
+from ipaddress import IPv4Address
 from typing import Any
 
 from driveway.config import ADOPT_GROUP, ADOPT_INTERFACE, ADOPT_PORT
 from driveway.database import connect_db
+from driveway.garage_service import HOSTNAME_PATTERN, record_announcement
 
 logger = logging.getLogger("driveway.adoption")
 
 
-def record_adoption(packet: dict[str, Any], address: tuple[str, int]) -> bool:
+def record_garage_adoption(packet: dict[str, Any], address: tuple[str, int]) -> bool:
+    hostname = packet.get("hostname")
+    if not isinstance(hostname, str) or not HOSTNAME_PATTERN.fullmatch(hostname):
+        return False
+    try:
+        ip_address = str(IPv4Address(packet.get("ip") or address[0]))
+    except ValueError:
+        return False
+    record_announcement(hostname, ip_address)
+    return True
+
+
+def record_scanner_adoption(packet: dict[str, Any], address: tuple[str, int]) -> bool:
     scanner_id = packet.get("scanner_id")
     ip_address = packet.get("ip_address") or address[0]
     api_port = packet.get("api_port", 80)
-    if packet.get("type") != "adopt" or not isinstance(scanner_id, str) or not scanner_id.strip():
+    if not isinstance(scanner_id, str) or not scanner_id.strip():
         return False
     try:
         api_port = int(api_port)
@@ -33,6 +47,16 @@ def record_adoption(packet: dict[str, Any], address: tuple[str, int]) -> bool:
                 api_port=excluded.api_port, last_seen=CURRENT_TIMESTAMP
         """, (scanner_id.strip(), str(ip_address), api_port))
     return True
+
+
+def record_adoption(packet: Any, address: tuple[str, int]) -> bool:
+    """Store an announcement by its node type, "scanner" or "garage"."""
+    node_type = packet.get("node") if isinstance(packet, dict) else None
+    if node_type == "scanner":
+        return record_scanner_adoption(packet, address)
+    if node_type == "garage":
+        return record_garage_adoption(packet, address)
+    return False
 
 
 def get_adoption_interfaces() -> list[str]:
@@ -85,7 +109,8 @@ def adoption_listener(stop_event: threading.Event) -> None:
                 data, address = sock.recvfrom(2048)
                 packet = json.loads(data.decode("utf-8"))
                 if record_adoption(packet, address):
-                    logger.info("Adopted/refreshed node %s at %s:%s", packet.get("scanner_id"), packet.get("ip_address"), packet.get("api_port", 80))
+                    logger.info("Adopted/refreshed node %s at %s:%s", packet.get("scanner_id") or packet.get("hostname"),
+                                packet.get("ip_address") or packet.get("ip"), packet.get("api_port", 80))
                 else:
                     logger.warning("Ignored invalid adoption packet from %s: %r", address, packet)
             except socket.timeout:

@@ -6,7 +6,8 @@ from fastapi import HTTPException
 
 from driveway.config import MAC_PATTERN
 from driveway.database import connect_db
-from driveway.node_service import send_node_settings
+from driveway.node_service import all_beacons, send_node_settings
+from driveway.state import node_beacons, node_heartbeats_lock
 
 
 def normalize_mac(mac: str) -> str:
@@ -18,17 +19,22 @@ def normalize_mac(mac: str) -> str:
     return value
 
 
-def all_beacons() -> list[dict[str, Any]]:
-    with connect_db() as db:
-        return [dict(row) for row in db.execute("SELECT mac_address, min_rssi FROM beacons ORDER BY mac_address")]
-
-
 async def sync_beacon_filters() -> None:
+    filters = all_beacons()
     with connect_db() as db:
-        filters = [dict(row) for row in db.execute("SELECT mac_address, min_rssi FROM beacons ORDER BY mac_address")]
         nodes = db.execute("SELECT * FROM nodes WHERE adopted=1").fetchall()
+    errors = []
     for node in nodes:
-        await send_node_settings(node, {}, filters)
+        try:
+            await send_node_settings(node, {}, filters)
+        except HTTPException as exc:
+            errors.append(exc.detail)
+            continue
+        with node_heartbeats_lock:
+            node_beacons[node["scanner_id"]] = filters
+    if errors:
+        raise HTTPException(status_code=502, detail=f"{'; '.join(errors)}. The change is saved here and will be sent again "
+                                                    "at the node's next heartbeat.")
 
 
 async def save_beacon(mac_address: str, min_rssi: int) -> dict[str, Any]:

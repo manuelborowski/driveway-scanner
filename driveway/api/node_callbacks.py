@@ -1,13 +1,15 @@
-"""Beacon callback ingestion and received-observation endpoints."""
+"""Node callback ingestion and received-observation endpoints."""
 
 from datetime import datetime, timezone
 from typing import Any
 
-from fastapi import APIRouter
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
 
 from driveway.beacon_service import normalize_mac
-from driveway.schemas import BeaconObservation, Heartbeat
-from driveway.state import node_heartbeats, node_heartbeats_lock, received_beacons, received_beacons_lock
+from driveway.garage_service import record_status
+from driveway.node_service import record_heartbeat, sync_node_beacons
+from driveway.schemas import BeaconObservation, GarageStatus, Heartbeat
+from driveway.state import received_beacons, received_beacons_lock
 
 router = APIRouter(tags=["received beacons"])
 
@@ -27,9 +29,17 @@ def receive_beacon(beacon: BeaconObservation) -> dict[str, bool]:
 
 
 @router.post("/api/v1/callbacks/heartbeat")
-def receive_heartbeat(heartbeat: Heartbeat) -> dict[str, bool]:
-    with node_heartbeats_lock:
-        node_heartbeats[heartbeat.scanner_id] = datetime.now(timezone.utc)
+def receive_heartbeat(heartbeat: Heartbeat, request: Request, background_tasks: BackgroundTasks) -> dict[str, bool]:
+    record_heartbeat(heartbeat)
+    # The node cannot answer requests until its heartbeat is acknowledged, so sync after the response.
+    background_tasks.add_task(sync_node_beacons, heartbeat.scanner_id, request.client.host if request.client else None)
+    return {"ok": True}
+
+
+@router.post("/api/v1/callbacks/garage")
+def receive_garage_status(status: GarageStatus) -> dict[str, bool]:
+    if not record_status(status):
+        raise HTTPException(status_code=404, detail="Garage node not found")
     return {"ok": True}
 
 

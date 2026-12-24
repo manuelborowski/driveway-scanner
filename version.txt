@@ -1,1 +1,3 @@
 0.1: initial version
+0.2: added garage-node.  Bugfix scanner-node beacon-settings.
+0.3: commited too soon

@@ -28,6 +28,7 @@
     .node-top { display: flex; justify-content: space-between; align-items: start; gap: 18px; }
     .node-name { font-size: 18px; font-weight: 650; }
     .node-meta { color: var(--muted); font-size: 13px; margin-top: 3px; }
+    .garage-status { font-size: 13px; margin-top: 3px; }
     .adopting-row { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
     .badge { padding: 4px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; background: #29312d; color: var(--muted); }
     .badge.on { color: var(--mint); background: #20372c; }
@@ -79,9 +80,14 @@
     <div id="adopting-nodes" class="node-list"></div>
   </section>
   <section>
-    <div class="section-head"><h2>Saved nodes</h2><span id="node-count" class="count"></span></div>
+    <div class="section-head"><h2>Saved scanner nodes</h2><span id="node-count" class="count"></span></div>
     <div id="nodes" class="node-list"></div>
     <div id="node-notice" class="notice" role="status"></div>
+  </section>
+  <section>
+    <div class="section-head"><h2>Saved garage nodes</h2><span id="garage-count" class="count"></span></div>
+    <div id="garages" class="node-list"></div>
+    <div id="garage-notice" class="notice" role="status"></div>
   </section>
   <section>
     <div class="section-head"><h2>Beacon filters</h2><span id="beacon-count" class="count"></span></div>
@@ -92,11 +98,12 @@
         <button type="submit">Save beacon</button>
       </form>
       <div id="beacons"></div>
-      <p class="hint">Filters are pushed to every adopted node. Thresholds range from −127 to 0 dBm.</p>
+      <p class="hint">Filters are pushed to every adopted scanner node. Thresholds range from −127 to 0 dBm.</p>
       <div id="beacon-notice" class="notice" role="status"></div>
     </div>
   </section>
 </main>
+<script src="/static/js/garages.js" defer></script>
 <script src="/static/js/config.js" defer></script>
 <script src="/static/js/version.js" defer></script>
 </body>

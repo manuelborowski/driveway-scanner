@@ -10,7 +10,8 @@ from typing import Any
 
 from driveway.config import ADOPT_GROUP, ADOPT_INTERFACE, ADOPT_PORT
 from driveway.database import connect_db
-from driveway.garage_service import HOSTNAME_PATTERN, record_announcement
+from driveway.firmware import check_firmware_in_background
+from driveway.garage_service import API_PORT, HOSTNAME_PATTERN, record_announcement
 
 logger = logging.getLogger("driveway.adoption")
 
@@ -24,6 +25,7 @@ def record_garage_adoption(packet: dict[str, Any], address: tuple[str, int]) -> 
     except ValueError:
         return False
     record_announcement(hostname, ip_address)
+    check_firmware_in_background("garage", hostname, ip_address, API_PORT)
     return True
 
 
@@ -46,6 +48,7 @@ def record_scanner_adoption(packet: dict[str, Any], address: tuple[str, int]) ->
             ON CONFLICT(scanner_id) DO UPDATE SET ip_address=excluded.ip_address,
                 api_port=excluded.api_port, last_seen=CURRENT_TIMESTAMP
         """, (scanner_id.strip(), str(ip_address), api_port))
+    check_firmware_in_background("scanner", scanner_id.strip(), str(ip_address), api_port)
     return True
 
 

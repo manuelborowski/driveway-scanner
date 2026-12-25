@@ -7,7 +7,7 @@ from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
 
 from driveway.beacon_service import normalize_mac
 from driveway.garage_service import record_status
-from driveway.node_service import record_heartbeat, sync_node_beacons
+from driveway.node_service import check_node_firmware, record_heartbeat, sync_node_beacons
 from driveway.schemas import BeaconObservation, GarageStatus, Heartbeat
 from driveway.state import received_beacons, received_beacons_lock
 
@@ -31,8 +31,10 @@ def receive_beacon(beacon: BeaconObservation) -> dict[str, bool]:
 @router.post("/api/v1/callbacks/heartbeat")
 def receive_heartbeat(heartbeat: Heartbeat, request: Request, background_tasks: BackgroundTasks) -> dict[str, bool]:
     record_heartbeat(heartbeat)
-    # The node cannot answer requests until its heartbeat is acknowledged, so sync after the response.
+    # The node cannot answer requests until its heartbeat is acknowledged, so sync and read its version after the response.
     background_tasks.add_task(sync_node_beacons, heartbeat.scanner_id, request.client.host if request.client else None)
+    # This comes second because the sync also finds the node's new IP address after a power-up.
+    background_tasks.add_task(check_node_firmware, heartbeat.scanner_id)
     return {"ok": True}
 
 

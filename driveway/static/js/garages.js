@@ -1,10 +1,9 @@
-// Garage node cards. Loaded before config.js, which provides esc, api, refresh, heartbeatText and bindNodeMenus.
+// Garage node cards. Loaded before config.js, which provides esc, api, refresh, heartbeatText, firmwareText, bindNodeMenus and the node toggle helpers.
 const DOOR_TEXT = {open: 'Door open', closed: 'Door closed', transit: 'Door between limits', conflict: 'Door limit switches conflict'};
 const GARAGE_TOPICS = [['port', 'Door'], ['light', 'Light'], ['heartbeat', 'Heartbeat'], ['logging', 'Logging']];
 
 function garageMeta(node) {
-  const version = node.status ? ` · Firmware ${node.status.version}` : '';
-  return `${node.ip_address} · Seen ${node.last_seen}${version}`;
+  return `${node.ip_address} · Seen ${node.last_seen} · ${firmwareText(node)}`;
 }
 
 function garageStatusText(node) {
@@ -16,19 +15,19 @@ function garageStatusText(node) {
 
 function adoptingGarageHtml(node) {
   return `<article class="adopting-row"><div><div class="node-name">${esc(node.hostname)} <span class="badge">Garage</span></div>
-    <div class="node-meta">${esc(node.ip_address)} · Seen ${esc(node.last_seen)}</div></div>
+    <div class="node-meta">${esc(garageMeta(node))}</div></div>
     <button type="button" data-adopt-garage="${esc(node.hostname)}">Adopt node</button></article>`;
 }
 
 function savedGarageHtml(node) {
   const urls = GARAGE_TOPICS.map(([topic, label]) => `
       <label>${label} callback URL<input name="${topic}_callback_url" type="url" pattern="http://.+" title="An http:// URL" maxlength="255" placeholder="Not subscribed" value="${esc(node[`${topic}_callback_url`])}"></label>`).join('');
-  return `<article class="garage-card" data-hostname="${esc(node.hostname)}"><div class="node-top"><div><div class="node-name">${esc(node.hostname)}</div>
+  return `<article class="garage-card" data-hostname="${esc(node.hostname)}"><div class="node-top"><div>${nodeToggleHtml('garage', node.hostname)}
     <div class="node-meta garage-meta"></div><div class="garage-status"></div></div>
     <div class="node-actions"><span class="badge on">Adopted</span><span class="heartbeat-badge"></span>
     <button class="menu-trigger" type="button" aria-label="Node actions" aria-haspopup="menu">⋯</button>
     <div class="context-menu" role="menu" hidden><button type="button" role="menuitem" data-delete-garage="${esc(node.hostname)}">Delete node</button></div></div></div>
-    <form class="node-form" data-id="${esc(node.hostname)}">${urls}
+    <form class="node-form" data-id="${esc(node.hostname)}"${nodeFormHidden('garage', node.hostname)}>${urls}
       <div class="save-row"><label class="toggle"><input name="adopted" type="checkbox" checked> Adopted</label><button type="submit">Save settings</button></div>
     </form></article>`;
 }
@@ -46,6 +45,7 @@ function renderGarages(saved, forceRender) {
     });
     container.querySelectorAll('[data-delete-garage]').forEach((button) => button.addEventListener('click', deleteGarage));
     bindNodeMenus(container);
+    bindNodeToggles(container);
   }
   // Keep the reported status current even while a form is being edited.
   const nodes = new Map(saved.map((node) => [node.hostname, node]));

@@ -52,6 +52,14 @@ The `node` field of an announcement gives the node type, `scanner` or `garage`. 
 
 Beacon filters are saved in SQLite and sent as `beacon_filters` to a node when it is adopted, and to each node with `adopted=true` when a filter changes. The server also checks the filters saved on a node, and replaces them if they differ, at the first heartbeat after the node powers up, after the server restarts, or after a change could not be delivered. It recognizes a power-up by the `uptime_seconds` in the heartbeat, so the node's heartbeat callback must point to this server. If the node has a new IP address by then, the server stores that too. Settings include `scanner_id`, `beacon_callback_url`, `heartbeat_callback_url`, and `adopted`; scanner ID changes are applied to the device and tracked by the server.
 
+## Configuration page
+
+Click a saved node's name on the configuration page to collapse or expand its settings. The browser remembers which nodes are collapsed.
+
+## Firmware versions
+
+The configuration page shows the firmware version of every node, saved or waiting for adoption. The server reads it from `GET /api/v1/status` on the node (`firmware_version` on a scanner, `version` on a garage node) when a scanner's heartbeat or any node's announcement arrives, at most every 30 seconds. Saved garage nodes also report it in their callbacks. Versions are kept in memory, so a node shows **Firmware unknown** after a server restart until it is heard from again. It also shows that if its firmware does not report a version.
+
 ## Garage nodes
 
 A `garage-node` announces itself on the same multicast group and port while it is in orphan mode, with `{"node":"garage", "ip":"...", "hostname":"..."}`. It then appears under **Adopting nodes**. To put a node in orphan mode, hold its GP9 button for 10 to 15 seconds or send `POST /api/v1/mode` with `mode=orphan`.

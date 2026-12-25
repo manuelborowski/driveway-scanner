@@ -12,6 +12,7 @@ from fastapi import HTTPException
 from driveway.config import CALLBACK_BASE_URL, WEB_PORT
 from driveway.config import HEARTBEAT_TIMEOUT_SECONDS, NODE_HEARTBEAT_INTERVAL_SECONDS
 from driveway.database import connect_db
+from driveway.firmware import check_firmware, forget_firmware, get_firmware, rename_firmware
 from driveway.schemas import Heartbeat, NodeSettings
 from driveway.state import node_beacons, node_heartbeats, node_heartbeats_lock
 
@@ -100,6 +101,13 @@ async def sync_node_beacons(scanner_id: str, source_ip: str | None) -> None:
         node_beacons[scanner_id] = filters
 
 
+def check_node_firmware(scanner_id: str) -> None:
+    with connect_db() as db:
+        node = db.execute("SELECT ip_address, api_port FROM nodes WHERE scanner_id=?", (scanner_id,)).fetchone()
+    if node is not None:
+        check_firmware("scanner", scanner_id, node["ip_address"], node["api_port"])
+
+
 def server_base_url(ip_address: str, api_port: int, name: str) -> str:
     if CALLBACK_BASE_URL:
         return CALLBACK_BASE_URL
@@ -142,6 +150,7 @@ def list_nodes() -> list[dict[str, Any]]:
             node["heartbeat_ok"] = age is not None and age <= HEARTBEAT_TIMEOUT_SECONDS
             node["heartbeat_age_seconds"] = age
             node["heartbeat_timeout_seconds"] = HEARTBEAT_TIMEOUT_SECONDS
+            node["firmware_version"] = get_firmware("scanner", node["scanner_id"])
     return nodes
 
 
@@ -152,6 +161,7 @@ def remove_node(scanner_id: str) -> bool:
         with node_heartbeats_lock:
             node_heartbeats.pop(scanner_id, None)
             node_beacons.pop(scanner_id, None)
+        forget_firmware("scanner", scanner_id)
     return removed
 
 
@@ -202,4 +212,6 @@ async def update_node(scanner_id: str, settings: NodeSettings) -> dict[str, Any]
                 node_heartbeats[new_id] = node_heartbeats.pop(scanner_id)
         if filters is not None:
             node_beacons[new_id] = filters
+    if new_id != scanner_id:
+        rename_firmware("scanner", scanner_id, new_id)
     return updated

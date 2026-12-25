@@ -11,6 +11,7 @@ from fastapi import HTTPException
 
 from driveway.config import GARAGE_HEARTBEAT_TIMEOUT_SECONDS
 from driveway.database import connect_db
+from driveway.firmware import forget_firmware, get_firmware, record_firmware
 from driveway.node_service import server_base_url
 from driveway.schemas import GarageNodeSettings, GarageStatus
 from driveway.state import garage_statuses, garage_statuses_lock
@@ -43,6 +44,7 @@ def record_status(status: GarageStatus) -> bool:
         known = db.execute("UPDATE garage_nodes SET ip_address=?, last_seen=CURRENT_TIMESTAMP WHERE hostname=?",
                            (str(status.ip), status.hostname)).rowcount > 0
     if known:
+        record_firmware("garage", status.hostname, status.version)
         with garage_statuses_lock:
             previous = garage_statuses.get(status.hostname)
             # Each topic has its own connection, so a door or light snapshot can arrive after a newer heartbeat.
@@ -63,7 +65,8 @@ def list_garage_nodes() -> list[dict[str, Any]]:
             node["heartbeat_ok"] = age is not None and age <= GARAGE_HEARTBEAT_TIMEOUT_SECONDS
             node["heartbeat_age_seconds"] = age
             node["heartbeat_timeout_seconds"] = GARAGE_HEARTBEAT_TIMEOUT_SECONDS
-            node["status"] = status.model_dump(include={"version", "mode", "port", "out_relais_light"}) if status else None
+            node["status"] = status.model_dump(include={"mode", "port", "out_relais_light"}) if status else None
+            node["firmware_version"] = get_firmware("garage", node["hostname"])
     return nodes
 
 
@@ -73,6 +76,7 @@ def remove_garage_node(hostname: str) -> bool:
     if removed:
         with garage_statuses_lock:
             garage_statuses.pop(hostname, None)
+        forget_firmware("garage", hostname)
     return removed
 
 

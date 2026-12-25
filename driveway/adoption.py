@@ -12,6 +12,7 @@ from driveway.config import ADOPT_GROUP, ADOPT_INTERFACE, ADOPT_PORT
 from driveway.database import connect_db
 from driveway.firmware import check_firmware_in_background
 from driveway.garage_service import API_PORT, HOSTNAME_PATTERN, record_announcement
+from driveway.orphans import remove_orphan_in_background
 
 logger = logging.getLogger("driveway.adoption")
 
@@ -24,6 +25,11 @@ def record_garage_adoption(packet: dict[str, Any], address: tuple[str, int]) -> 
         ip_address = str(IPv4Address(packet.get("ip") or address[0]))
     except ValueError:
         return False
+    with connect_db() as db:
+        saved = db.execute("SELECT 1 FROM garage_nodes WHERE hostname=? AND adopted=1", (hostname,)).fetchone()
+    if saved:
+        remove_orphan_in_background("garage", hostname, ip_address, API_PORT)
+        return True
     record_announcement(hostname, ip_address)
     check_firmware_in_background("garage", hostname, ip_address, API_PORT)
     return True
@@ -42,13 +48,19 @@ def record_scanner_adoption(packet: dict[str, Any], address: tuple[str, int]) ->
             return False
     except (ValueError, OSError, TypeError):
         return False
+    scanner_id = scanner_id.strip()
+    with connect_db() as db:
+        saved = db.execute("SELECT 1 FROM nodes WHERE scanner_id=? AND adopted=1", (scanner_id,)).fetchone()
+    if saved:
+        remove_orphan_in_background("scanner", scanner_id, str(ip_address), api_port)
+        return True
     with connect_db() as db:
         db.execute("""
             INSERT INTO nodes(scanner_id, ip_address, api_port) VALUES (?, ?, ?)
             ON CONFLICT(scanner_id) DO UPDATE SET ip_address=excluded.ip_address,
                 api_port=excluded.api_port, last_seen=CURRENT_TIMESTAMP
-        """, (scanner_id.strip(), str(ip_address), api_port))
-    check_firmware_in_background("scanner", scanner_id.strip(), str(ip_address), api_port)
+        """, (scanner_id, str(ip_address), api_port))
+    check_firmware_in_background("scanner", scanner_id, str(ip_address), api_port)
     return True
 
 
@@ -112,7 +124,7 @@ def adoption_listener(stop_event: threading.Event) -> None:
                 data, address = sock.recvfrom(2048)
                 packet = json.loads(data.decode("utf-8"))
                 if record_adoption(packet, address):
-                    logger.info("Adopted/refreshed node %s at %s:%s", packet.get("scanner_id") or packet.get("hostname"),
+                    logger.info("Heard announcement of node %s at %s:%s", packet.get("scanner_id") or packet.get("hostname"),
                                 packet.get("ip_address") or packet.get("ip"), packet.get("api_port", 80))
                 else:
                     logger.warning("Ignored invalid adoption packet from %s: %r", address, packet)

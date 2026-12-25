@@ -6,6 +6,7 @@ from fastapi import APIRouter, HTTPException
 
 from driveway.garage_service import list_garage_nodes, remove_garage_node, update_garage_node
 from driveway.schemas import GarageNodeSettings
+from driveway.state import saving_node
 
 router = APIRouter(prefix="/api/garage-nodes", tags=["garage nodes"])
 
@@ -24,4 +25,5 @@ def delete_garage_node(hostname: str) -> dict[str, bool]:
 
 @router.patch("/{hostname}")
 async def patch_garage_node(hostname: str, settings: GarageNodeSettings) -> dict[str, Any]:
-    return await update_garage_node(hostname, settings)
+    with saving_node("garage", hostname):
+        return await update_garage_node(hostname, settings)

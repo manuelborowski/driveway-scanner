@@ -6,6 +6,7 @@ from fastapi import APIRouter, HTTPException
 
 from driveway.node_service import list_nodes, remove_node, update_node
 from driveway.schemas import NodeSettings
+from driveway.state import saving_node
 
 router = APIRouter(prefix="/api/nodes", tags=["nodes"])
 
@@ -24,4 +25,5 @@ def delete_node(scanner_id: str) -> dict[str, bool]:
 
 @router.patch("/{scanner_id}")
 async def patch_node(scanner_id: str, settings: NodeSettings) -> dict[str, Any]:
-    return await update_node(scanner_id, settings)
+    with saving_node("scanner", scanner_id):
+        return await update_node(scanner_id, settings)

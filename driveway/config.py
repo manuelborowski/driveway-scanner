@@ -8,14 +8,15 @@ STATIC_DIR = Path(__file__).resolve().parent / "static"
 DB_PATH = ADOPT_GROUP = ADOPT_PORT = ADOPT_INTERFACE = WEB_PORT = CALLBACK_BASE_URL = ""
 HEARTBEAT_TIMEOUT_SECONDS = 10
 NODE_HEARTBEAT_INTERVAL_SECONDS = 5
-# Garage nodes send a heartbeat every 30 seconds. The interval is fixed in their firmware.
 GARAGE_HEARTBEAT_TIMEOUT_SECONDS = 75
+GARAGE_HEARTBEAT_INTERVAL_SECONDS = 30
 MAC_PATTERN = re.compile(r"^(?:[0-9A-Fa-f]{12}|(?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2})$")
 
 _INSTANCE_CONFIG = BASE_DIR / "instance" / "config.py"
 _CONFIGURABLE_SETTINGS = {
     "DB_PATH", "ADOPT_GROUP", "ADOPT_PORT", "ADOPT_INTERFACE", "WEB_PORT", "CALLBACK_BASE_URL",
-    "HEARTBEAT_TIMEOUT_SECONDS", "NODE_HEARTBEAT_INTERVAL_SECONDS", "GARAGE_HEARTBEAT_TIMEOUT_SECONDS"
+    "HEARTBEAT_TIMEOUT_SECONDS", "NODE_HEARTBEAT_INTERVAL_SECONDS", "GARAGE_HEARTBEAT_TIMEOUT_SECONDS",
+    "GARAGE_HEARTBEAT_INTERVAL_SECONDS"
 }
 if _INSTANCE_CONFIG.is_file():
     _overrides = runpy.run_path(str(_INSTANCE_CONFIG))
@@ -30,6 +31,17 @@ WEB_PORT = int(WEB_PORT)
 HEARTBEAT_TIMEOUT_SECONDS = int(HEARTBEAT_TIMEOUT_SECONDS)
 NODE_HEARTBEAT_INTERVAL_SECONDS = int(NODE_HEARTBEAT_INTERVAL_SECONDS)
 GARAGE_HEARTBEAT_TIMEOUT_SECONDS = int(GARAGE_HEARTBEAT_TIMEOUT_SECONDS)
+GARAGE_HEARTBEAT_INTERVAL_SECONDS = int(GARAGE_HEARTBEAT_INTERVAL_SECONDS)
 ADOPT_GROUP = str(ADOPT_GROUP)
 ADOPT_INTERFACE = str(ADOPT_INTERFACE).strip()
 CALLBACK_BASE_URL = str(CALLBACK_BASE_URL).strip().rstrip("/")
+
+
+def heartbeat_interval(node_type: str) -> int:
+    """Seconds between the heartbeats of a node of this type."""
+    return GARAGE_HEARTBEAT_INTERVAL_SECONDS if node_type == "garage" else NODE_HEARTBEAT_INTERVAL_SECONDS
+
+
+def heartbeat_timeout(node_type: str) -> int:
+    """Seconds without a heartbeat after which a node of this type is shown as stale."""
+    return GARAGE_HEARTBEAT_TIMEOUT_SECONDS if node_type == "garage" else HEARTBEAT_TIMEOUT_SECONDS

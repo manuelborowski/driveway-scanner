@@ -1,22 +1,25 @@
-"""Node settings requests and callback URL defaults."""
+"""Storage, settings and reported status of nodes. Nothing here depends on the node type, except the heartbeat times."""
 
+import json
 import logging
 import socket
 import sqlite3
-from typing import Any
 from datetime import datetime, timezone
+from typing import Any
 
-import httpx
 from fastapi import HTTPException
 
-from driveway.config import CALLBACK_BASE_URL, WEB_PORT
-from driveway.config import HEARTBEAT_TIMEOUT_SECONDS, NODE_HEARTBEAT_INTERVAL_SECONDS
+from driveway.config import CALLBACK_BASE_URL, WEB_PORT, heartbeat_interval, heartbeat_timeout
 from driveway.database import connect_db
-from driveway.firmware import check_firmware, forget_firmware, get_firmware, rename_firmware
-from driveway.schemas import Heartbeat, NodeSettings
-from driveway.state import node_beacons, node_heartbeats, node_heartbeats_lock
+from driveway.node_client import Node, change_settings, is_node, read_settings
+from driveway.schemas import Announcement, NodeSettings, NodeStatus
+from driveway.state import node_firmware, node_state_lock, node_statuses, node_sync_errors, node_synced
 
 logger = logging.getLogger("driveway.nodes")
+
+# This server has no receiver for these topics, so adopting a node leaves them as they are.
+OPTIONAL_TOPICS = {"logging"}
+_NODE_STATE = (node_statuses, node_firmware, node_synced, node_sync_errors)
 
 
 def all_beacons() -> list[dict[str, Any]]:
@@ -24,194 +27,191 @@ def all_beacons() -> list[dict[str, Any]]:
         return [dict(row) for row in db.execute("SELECT mac_address, min_rssi FROM beacons ORDER BY mac_address")]
 
 
-def node_url(node: sqlite3.Row | dict[str, Any]) -> str:
-    return f"http://{node['ip_address']}:{node['api_port']}"
+def get_node(node_type: str, name: str) -> dict[str, Any] | None:
+    with connect_db() as db:
+        row = db.execute("SELECT * FROM devices WHERE node_type=? AND name=?", (node_type, name)).fetchone()
+    return _node(row) if row else None
 
 
-async def send_node_settings(node: sqlite3.Row | dict[str, Any], settings: dict[str, Any], beacon_filters: list[dict[str, Any]] | None = None) -> None:
-    payload = dict(settings)
-    if beacon_filters is not None:
-        payload["beacon_filters"] = beacon_filters
-    try:
-        async with httpx.AsyncClient(timeout=4) as client:
-            response = await client.patch(f"{node_url(node)}/api/v1/settings", json=payload)
-            response.raise_for_status()
-    except httpx.HTTPError as exc:
-        raise HTTPException(status_code=502, detail=f"Could not update node {node['scanner_id']}: {exc}") from exc
+def _node(row: sqlite3.Row) -> dict[str, Any]:
+    return {**dict(row), "callbacks": json.loads(row["callbacks"])}
 
 
-def record_heartbeat(heartbeat: Heartbeat) -> None:
+def adopted_nodes() -> list[dict[str, Any]]:
+    with connect_db() as db:
+        return [_node(row) for row in db.execute("SELECT * FROM devices WHERE adopted=1")]
+
+
+def record_announcement(announcement: Announcement) -> None:
+    with connect_db() as db:
+        db.execute("""
+            INSERT INTO devices(node_type, name, ip_address, api_port) VALUES (?, ?, ?, ?)
+            ON CONFLICT(node_type, name) DO UPDATE SET ip_address=excluded.ip_address,
+                api_port=excluded.api_port, last_seen=CURRENT_TIMESTAMP
+        """, (announcement.node, announcement.name, str(announcement.ip_address), announcement.api_port))
+    with node_state_lock:
+        node_firmware[announcement.node, announcement.name] = announcement.firmware_version
+
+
+def record_status(status: NodeStatus) -> bool:
+    """Keep the latest status of a known node and follow it to a new IP address."""
+    key = (status.node, status.name)
+    with connect_db() as db:
+        known = db.execute("""
+            UPDATE devices SET ip_address=?, api_port=?, last_seen=CURRENT_TIMESTAMP WHERE node_type=? AND name=?
+        """, (str(status.ip_address), status.api_port, *key)).rowcount > 0
+    if not known:
+        return False
     now = datetime.now(timezone.utc)
-    with node_heartbeats_lock:
-        previous = node_heartbeats.get(heartbeat.scanner_id)
-        if previous:
-            received_at, uptime = previous
-            # The second check catches a node that was off for longer than its earlier uptime.
-            if heartbeat.uptime_seconds < uptime or heartbeat.uptime_seconds < (now - received_at).total_seconds():
-                node_beacons.pop(heartbeat.scanner_id, None)
-        node_heartbeats[heartbeat.scanner_id] = (now, heartbeat.uptime_seconds)
+    with node_state_lock:
+        node_firmware[key] = status.firmware_version
+        if key in node_statuses:
+            received_at, previous = node_statuses[key]
+            if status.topic == "heartbeat":
+                # The second check catches a node that was off for longer than its earlier uptime.
+                if status.uptime_seconds < previous.uptime_seconds or status.uptime_seconds < (now - received_at).total_seconds():
+                    node_synced.pop(key, None)
+            elif previous.uptime_seconds >= status.uptime_seconds and hasattr(previous, "mode"):
+                # A garage node sends each topic over its own connection, so this can arrive after a newer heartbeat.
+                status.mode = previous.mode
+        node_statuses[key] = (now, status)
+    return True
 
 
-async def read_node_settings(node: dict[str, Any]) -> dict[str, Any] | None:
-    """Return the settings saved on the node, or None if another device or nothing answers at its address."""
-    try:
-        async with httpx.AsyncClient(timeout=4) as client:
-            response = await client.get(f"{node_url(node)}/api/v1/settings")
-            response.raise_for_status()
-            saved = response.json()
-    except (httpx.HTTPError, httpx.InvalidURL, ValueError):
-        return None
-    return saved if isinstance(saved, dict) and saved.get("scanner_id") == node["scanner_id"] else None
-
-
-async def sync_node_beacons(scanner_id: str, source_ip: str | None) -> None:
-    """Bring an adopted node's saved beacons in line with the server's, unless they are known to match.
+async def sync_node(node_type: str, name: str) -> None:
+    """Bring the settings of an adopted node in line with the server's, unless they are known to match.
 
     Runs after every heartbeat, so a failed attempt is repeated at the next one.
     """
-    with connect_db() as db:
-        row = db.execute("SELECT * FROM nodes WHERE scanner_id=? AND adopted=1", (scanner_id,)).fetchone()
-    if row is None:
+    key = (node_type, name)
+    node = get_node(node_type, name)
+    if node is None or not node["adopted"]:
         return
     filters = all_beacons()
-    with node_heartbeats_lock:
-        if node_beacons.get(scanner_id) == filters:
+    with node_state_lock:
+        if node_synced.get(key) == filters:
             return
-    # An adopted node does not announce itself, so after a power-up only its heartbeat shows a new IP address.
-    for ip_address in dict.fromkeys(filter(None, (source_ip, row["ip_address"]))):
-        node = {**dict(row), "ip_address": ip_address}
-        saved = await read_node_settings(node)
-        if saved is not None:
-            break
-    else:
-        logger.warning("Could not check the beacons on node %s: no answer from it", scanner_id)
-        return
-    if ip_address != row["ip_address"]:
-        with connect_db() as db:
-            db.execute("UPDATE nodes SET ip_address=? WHERE scanner_id=?", (ip_address, scanner_id))
-        logger.info("Node %s moved from %s to %s", scanner_id, row["ip_address"], ip_address)
-    if saved.get("beacon_filters") != filters:
-        try:
-            await send_node_settings(node, {}, filters)
-        except HTTPException as exc:
+    try:
+        saved = await read_settings(node)
+        if not is_node(saved, node_type, name):
+            raise HTTPException(status_code=409, detail=f"The device at {node['ip_address']} is not {name}")
+        wanted: dict[str, Any] = {"heartbeat_interval_seconds": heartbeat_interval(node_type), "beacon_filters": filters}
+        changes = {setting: value for setting, value in wanted.items() if setting in saved and saved[setting] != value}
+        if changes:
+            await change_settings(node, changes)
+            logger.info("Updated %s on %s node %s", ", ".join(changes), node_type, name)
+    except HTTPException as exc:
+        with node_state_lock:
+            repeated = node_sync_errors.get(key) == exc.detail
+            node_sync_errors[key] = exc.detail
+        if not repeated:
             logger.warning("%s", exc.detail)
-            return
-        logger.info("Updated the beacons on node %s", scanner_id)
-    with node_heartbeats_lock:
-        node_beacons[scanner_id] = filters
+        return
+    with node_state_lock:
+        node_synced[key] = filters
+        node_sync_errors.pop(key, None)
 
 
-def check_node_firmware(scanner_id: str) -> None:
-    with connect_db() as db:
-        node = db.execute("SELECT ip_address, api_port FROM nodes WHERE scanner_id=?", (scanner_id,)).fetchone()
-    if node is not None:
-        check_firmware("scanner", scanner_id, node["ip_address"], node["api_port"])
-
-
-def server_base_url(ip_address: str, api_port: int, name: str) -> str:
+def default_callback_url(node: Node) -> str:
     if CALLBACK_BASE_URL:
-        return CALLBACK_BASE_URL
+        return f"{CALLBACK_BASE_URL}/api/v1/callbacks"
     route = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     try:
-        route.connect((ip_address, api_port))
+        route.connect((node["ip_address"], node["api_port"]))
         server_ip = route.getsockname()[0]
     except OSError as exc:
-        raise HTTPException(status_code=500, detail=f"Could not determine a callback address for node {name}: {exc}") from exc
+        raise HTTPException(status_code=500, detail=f"Could not determine a callback address for node {node['name']}: {exc}") from exc
     finally:
         route.close()
-    return f"http://{server_ip}:{WEB_PORT}"
-
-
-def default_callback_urls_for_node(node: sqlite3.Row | dict[str, Any]) -> dict[str, str]:
-    base_url = server_base_url(node["ip_address"], node["api_port"], node["scanner_id"])
-    return {
-        "beacon_callback_url": f"{base_url}/api/v1/callbacks/beacon",
-        "heartbeat_callback_url": f"{base_url}/api/v1/callbacks/heartbeat",
-    }
+    return f"http://{server_ip}:{WEB_PORT}/api/v1/callbacks"
 
 
 def list_nodes() -> list[dict[str, Any]]:
     now = datetime.now(timezone.utc)
     with connect_db() as db:
-        nodes = [dict(row) for row in db.execute("SELECT * FROM nodes ORDER BY scanner_id")]
-    for node in nodes:
-        if not node["beacon_callback_url"] or not node["heartbeat_callback_url"]:
-            try:
-                defaults = default_callback_urls_for_node(node)
-                for key, value in defaults.items():
-                    if not node[key]:
-                        node[key] = value
-            except HTTPException:
-                pass
-    with node_heartbeats_lock:
+        nodes = [_node(row) for row in db.execute("SELECT * FROM devices ORDER BY node_type, name")]
+    with node_state_lock:
         for node in nodes:
-            last_heartbeat, _ = node_heartbeats.get(node["scanner_id"], (None, None))
-            age = (now - last_heartbeat).total_seconds() if last_heartbeat else None
-            node["heartbeat_ok"] = age is not None and age <= HEARTBEAT_TIMEOUT_SECONDS
+            key = (node["node_type"], node["name"])
+            timeout = heartbeat_timeout(node["node_type"])
+            received_at, status = node_statuses.get(key, (None, None))
+            age = (now - received_at).total_seconds() if received_at else None
+            node["heartbeat_ok"] = age is not None and age <= timeout
             node["heartbeat_age_seconds"] = age
-            node["heartbeat_timeout_seconds"] = HEARTBEAT_TIMEOUT_SECONDS
-            node["firmware_version"] = get_firmware("scanner", node["scanner_id"])
+            node["heartbeat_timeout_seconds"] = timeout
+            node["status"] = status.model_dump(mode="json") if status else None
+            node["firmware_version"] = node_firmware.get(key)
     return nodes
 
 
-def remove_node(scanner_id: str) -> bool:
+def remove_node(node_type: str, name: str) -> bool:
     with connect_db() as db:
-        removed = db.execute("DELETE FROM nodes WHERE scanner_id=?", (scanner_id,)).rowcount > 0
+        removed = db.execute("DELETE FROM devices WHERE node_type=? AND name=?", (node_type, name)).rowcount > 0
     if removed:
-        with node_heartbeats_lock:
-            node_heartbeats.pop(scanner_id, None)
-            node_beacons.pop(scanner_id, None)
-        forget_firmware("scanner", scanner_id)
+        with node_state_lock:
+            for state in _NODE_STATE:
+                state.pop((node_type, name), None)
     return removed
 
 
-async def update_node(scanner_id: str, settings: NodeSettings) -> dict[str, Any]:
+def _wanted_callbacks(node: dict[str, Any], current: dict[str, str], supplied: dict[str, str], adopting: bool) -> dict[str, str]:
+    """The callback URL for each topic that has to change on the node."""
+    unknown = supplied.keys() - current.keys()
+    if unknown:
+        raise HTTPException(status_code=422, detail=f"{node['name']} has no topic {', '.join(sorted(unknown))}")
+    wanted = dict(supplied)
+    if adopting:
+        for topic in current.keys() - OPTIONAL_TOPICS:
+            if not wanted.get(topic):
+                wanted[topic] = node["callbacks"].get(topic) or default_callback_url(node)
+    return {topic: url for topic, url in wanted.items() if url != current[topic]}
+
+
+async def update_node(node_type: str, name: str, settings: NodeSettings) -> dict[str, Any]:
+    node = get_node(node_type, name)
+    if node is None:
+        raise HTTPException(status_code=404, detail="Node not found")
+    if settings.name is None and settings.callbacks is None and settings.adopted is None:
+        raise HTTPException(status_code=422, detail="Provide at least one setting to update")
+    new_name = settings.name or name
+    if new_name != name and get_node(node_type, new_name):
+        raise HTTPException(status_code=409, detail="That name is already in use")
+
+    current = await read_settings(node)
+    # The address may have been handed to another device since the node was last seen.
+    if not is_node(current, node_type, name):
+        raise HTTPException(status_code=409, detail=f"The device at {node['ip_address']} is not {name}")
+
+    adopting = settings.adopted is True and not node["adopted"]
+    changes: dict[str, Any] = {}
+    if new_name != name:
+        changes["name"] = new_name
+    callbacks = _wanted_callbacks(node, current["callbacks"], settings.callbacks or {}, adopting)
+    if callbacks:
+        changes["callbacks"] = callbacks
+    filters = all_beacons()
+    if adopting:
+        wanted = {"heartbeat_interval_seconds": heartbeat_interval(node_type), "beacon_filters": filters}
+        changes.update({setting: value for setting, value in wanted.items() if setting in current and current[setting] != value})
+    if settings.adopted is not None and settings.adopted != current.get("adopted"):
+        changes["adopted"] = settings.adopted
+    saved = await change_settings(node, changes) if changes else current
+
+    adopted = node["adopted"] if settings.adopted is None else int(settings.adopted)
     with connect_db() as db:
-        node = db.execute("SELECT * FROM nodes WHERE scanner_id=?", (scanner_id,)).fetchone()
-        if node is None:
-            raise HTTPException(status_code=404, detail="Node not found")
-        new_id = settings.scanner_id.strip() if settings.scanner_id is not None else node["scanner_id"]
-        new_beacon_url = settings.beacon_callback_url.strip() if settings.beacon_callback_url is not None else node["beacon_callback_url"]
-        new_heartbeat_url = settings.heartbeat_callback_url.strip() if settings.heartbeat_callback_url is not None else node["heartbeat_callback_url"]
-        new_adopted = settings.adopted if settings.adopted is not None else bool(node["adopted"])
-        payload: dict[str, Any] = {}
-        if settings.scanner_id is not None:
-            if not new_id:
-                raise HTTPException(status_code=422, detail="Scanner ID cannot be blank")
-            payload["scanner_id"] = new_id
-        if settings.beacon_callback_url is not None:
-            payload["beacon_callback_url"] = new_beacon_url
-        if settings.heartbeat_callback_url is not None:
-            payload["heartbeat_callback_url"] = new_heartbeat_url
-        if settings.adopted is True and (not new_beacon_url or not new_heartbeat_url):
-            defaults = default_callback_urls_for_node(node)
-            new_beacon_url = new_beacon_url or defaults["beacon_callback_url"]
-            new_heartbeat_url = new_heartbeat_url or defaults["heartbeat_callback_url"]
-            payload["beacon_callback_url"] = new_beacon_url
-            payload["heartbeat_callback_url"] = new_heartbeat_url
-        if settings.adopted is not None:
-            payload["adopted"] = settings.adopted
-        if settings.adopted is True:
-            payload["heartbeat_interval_seconds"] = NODE_HEARTBEAT_INTERVAL_SECONDS
-        if not payload:
-            raise HTTPException(status_code=422, detail="Provide at least one setting to update")
-        if new_id != scanner_id and db.execute("SELECT 1 FROM nodes WHERE scanner_id=?", (new_id,)).fetchone():
-            raise HTTPException(status_code=409, detail="That scanner ID is already in use")
-        filters = all_beacons() if settings.adopted is True else None
-        await send_node_settings(node, payload, filters)
-        db.execute("""
-            UPDATE nodes SET scanner_id=?, beacon_callback_url=?, heartbeat_callback_url=?, adopted=?
-            WHERE scanner_id=?
-        """, (new_id, new_beacon_url, new_heartbeat_url, int(new_adopted), scanner_id))
-        result = db.execute("SELECT * FROM nodes WHERE scanner_id=?", (new_id,)).fetchone()
-        updated = dict(result)
-    with node_heartbeats_lock:
-        if new_id != scanner_id:
-            node_beacons.pop(scanner_id, None)
-            if scanner_id in node_heartbeats:
-                node_heartbeats[new_id] = node_heartbeats.pop(scanner_id)
-        if filters is not None:
-            node_beacons[new_id] = filters
-    if new_id != scanner_id:
-        rename_firmware("scanner", scanner_id, new_id)
+        try:
+            db.execute("UPDATE devices SET name=?, callbacks=?, adopted=? WHERE node_type=? AND name=?",
+                       (new_name, json.dumps(saved["callbacks"]), adopted, node_type, name))
+        except sqlite3.IntegrityError as exc:
+            raise HTTPException(status_code=409, detail="That name is already in use") from exc
+    with node_state_lock:
+        if new_name != name:
+            for state in _NODE_STATE:
+                if (node_type, name) in state:
+                    state[node_type, new_name] = state.pop((node_type, name))
+        if adopting:
+            node_synced[node_type, new_name] = filters
+    updated = get_node(node_type, new_name)
+    if updated is None:
+        raise HTTPException(status_code=404, detail="Node not found")
     return updated

@@ -6,8 +6,9 @@ from fastapi import HTTPException
 
 from driveway.config import MAC_PATTERN
 from driveway.database import connect_db
-from driveway.node_service import all_beacons, send_node_settings
-from driveway.state import node_beacons, node_heartbeats_lock
+from driveway.node_client import change_settings
+from driveway.node_service import adopted_nodes, all_beacons
+from driveway.state import node_state_lock, node_synced
 
 
 def normalize_mac(mac: str) -> str:
@@ -21,17 +22,18 @@ def normalize_mac(mac: str) -> str:
 
 async def sync_beacon_filters() -> None:
     filters = all_beacons()
-    with connect_db() as db:
-        nodes = db.execute("SELECT * FROM nodes WHERE adopted=1").fetchall()
     errors = []
-    for node in nodes:
+    for node in adopted_nodes():
+        # Only nodes that report beacons have filters.
+        if "beacon" not in node["callbacks"]:
+            continue
         try:
-            await send_node_settings(node, {}, filters)
+            await change_settings(node, {"beacon_filters": filters})
         except HTTPException as exc:
             errors.append(exc.detail)
             continue
-        with node_heartbeats_lock:
-            node_beacons[node["scanner_id"]] = filters
+        with node_state_lock:
+            node_synced[node["node_type"], node["name"]] = filters
     if errors:
         raise HTTPException(status_code=502, detail=f"{'; '.join(errors)}. The change is saved here and will be sent again "
                                                     "at the node's next heartbeat.")

@@ -13,7 +13,7 @@ async function refresh() {
   const records = await response.json();
   document.querySelector('#count').textContent = `${records.length} recent`;
   const rows = records.map((item) => `
-    <tr><td>${esc(formatReceivedAt(item.received_at))}</td><td>${esc(item.scanner_id)}</td>
+    <tr><td>${esc(formatReceivedAt(item.received_at))}</td><td>${esc(item.name)}</td>
     <td>${esc(item.beacon_mac)}</td><td>${esc(item.rssi)} dBm</td><td>${esc(item.uptime_ms)} ms</td></tr>`).join('');
   document.querySelector('#observations').innerHTML = records.length
     ? `<table><thead><tr><th>Received</th><th>Scanner</th><th>Beacon MAC</th><th>RSSI</th><th>Uptime</th></tr></thead><tbody>${rows}</tbody></table>`

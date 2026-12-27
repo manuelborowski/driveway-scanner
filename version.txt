@@ -4,3 +4,4 @@
 0.4: display node-version.  Update layout configuration-page.  Bugfix scanner-node beacon-settings
 0.5: bugfix adopting, remove node when it starts announcing orphan mode
 0.6: line up api of garage-node, driveway-scanner-node and driveway-scanner
+0.7: add mobile page

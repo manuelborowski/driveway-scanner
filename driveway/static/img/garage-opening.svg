@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="220" height="155" viewBox="0 0 220 155" role="img" aria-labelledby="title">
+  <title id="title">Opening</title>
+  <defs>
+    <clipPath id="opening"><rect x="50" y="25" width="120" height="110"/></clipPath>
+  </defs>
+  <style>
+    @keyframes travel {
+      0% { transform: translateY(0px); }
+      100% { transform: translateY(-24px); }
+    }
+    .door { animation: travel 1.3s linear infinite; }
+    @media (prefers-reduced-motion: reduce) { .door { animation: none; } }
+  </style>
+  <rect x="50" y="25" width="120" height="110" fill="#f9d65c" opacity=".28"/>
+    <g clip-path="url(#opening)">
+      <g class="door">
+        <g transform="translate(0 -50)">
+          <rect x="50" y="25" width="120" height="110" fill="#f9d65c"/>
+          <g stroke="#c18b00" stroke-width="1.5" opacity=".8">
+            <path d="M50 43 H170"/>
+        <path d="M50 61 H170"/>
+        <path d="M50 79 H170"/>
+        <path d="M50 97 H170"/>
+        <path d="M50 115 H170"/>
+        <path d="M50 133 H170"/>
+          </g>
+          <path d="M50 135 H170" stroke="#c18b00" stroke-width="3"/>
+        </g>
+      </g>
+    </g>
+    <g transform="translate(110 111) rotate(0)" fill="none" stroke="#c18b00" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M0 13 V-13 M-10 -3 L0 -13 L10 -3"/>
+    </g>
+  <path d="M42 135 V15 H178 V135" fill="none" stroke="#c18b00" stroke-width="6" stroke-linejoin="round"/>
+  <path d="M27 137 H193" stroke="#c18b00" stroke-width="3" stroke-linecap="round"/>
+</svg>

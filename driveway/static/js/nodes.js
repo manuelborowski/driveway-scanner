@@ -1,5 +1,5 @@
 // Node cards, the same for every node type. Loaded before config.js, which provides esc, api and refresh.
-const DOOR_TEXT = {open: 'Door open', closed: 'Door closed', transit: 'Door between limits', conflict: 'Door limit switches conflict'};
+const DOOR_TEXT = {open: 'Door open', opening: 'Door opening', closed: 'Door closed', closing: 'Door closing', stopped: 'Door stopped', conflict: 'Door limit switches conflict'};
 const TOPIC_LABELS = {port: 'Door'};
 
 // What the page adds for the node types it knows. Other types work without an entry here.

@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="220" height="155" viewBox="0 0 220 155" role="img" aria-labelledby="title">
+  <title id="title">Closed</title>
+  <defs>
+    <clipPath id="opening"><rect x="50" y="25" width="120" height="110"/></clipPath>
+  </defs>
+  
+  <rect x="50" y="25" width="120" height="110" fill="#b9edc3" opacity=".28"/>
+    <g clip-path="url(#opening)">
+      <g class="door">
+        <g transform="translate(0 0)">
+          <rect x="50" y="25" width="120" height="110" fill="#b9edc3"/>
+          <g stroke="#228739" stroke-width="1.5" opacity=".8">
+            <path d="M50 43 H170"/>
+        <path d="M50 61 H170"/>
+        <path d="M50 79 H170"/>
+        <path d="M50 97 H170"/>
+        <path d="M50 115 H170"/>
+        <path d="M50 133 H170"/>
+          </g>
+          <path d="M50 135 H170" stroke="#228739" stroke-width="3"/>
+        </g>
+      </g>
+    </g>
+  <path d="M42 135 V15 H178 V135" fill="none" stroke="#228739" stroke-width="6" stroke-linejoin="round"/>
+  <path d="M27 137 H193" stroke="#228739" stroke-width="3" stroke-linecap="round"/>
+</svg>

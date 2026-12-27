@@ -45,3 +45,8 @@ def home() -> FileResponse:
 @app.get("/received")
 def received_page() -> FileResponse:
     return FileResponse(STATIC_DIR / "received.html")
+
+
+@app.get("/mobile")
+def mobile_page() -> FileResponse:
+    return FileResponse(STATIC_DIR / "mobile.html")

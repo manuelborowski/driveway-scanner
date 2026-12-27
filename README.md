@@ -70,7 +70,7 @@ A new node type that follows this API can be adopted without changes to the serv
 
 ### Versions
 
-The nodes need the common API: at least version 0.9 of `garage-node` and 0.5 of `driveway-scanner-node`. The server does not recognize older firmware.
+The nodes need the common API: at least version 0.10 of `garage-node` and 0.5 of `driveway-scanner-node`. The server does not recognize older firmware.
 
 Server versions before 0.6 kept their nodes in other tables, which are no longer read, and gave the nodes other callback addresses. The beacon filters are kept. Adopt each node again after updating the server from such a version. If a node does not announce itself, put it in orphan mode first with its button, or with this command:
 
@@ -97,6 +97,14 @@ The page shows the firmware version that every node reports in its announcements
 To put a garage node in orphan mode, hold its GP9 button for 10 to 15 seconds or send `POST /api/v1/mode` with `mode=orphan`. A new one starts in that mode after its Wi-Fi setup.
 
 Each saved garage node also shows its door position, light and mode. Its name can only be changed on the node's own setup page, and a renamed node must be adopted again. Its border turns orange when nothing has arrived within `GARAGE_HEARTBEAT_TIMEOUT_SECONDS` (default 75). It sends a heartbeat every `GARAGE_HEARTBEAT_INTERVAL_SECONDS` (default 30).
+
+## Mobile page
+
+Open `http://<server-ip>:5124/mobile` on a phone to operate the door and the light of each adopted garage node. The page has no login, so anyone on the network can operate the door.
+
+The icons show the last state that the node sent, and each button sends it one pulse with `POST /api/nodes/garage/<name>/port/pulse` or `.../light/pulse`. The node decides what a pulse does and keeps track of the door: see [Door state](../garage-node/README.md#door-state).
+
+The icons are the `garage-*.svg` and `light-*.svg` files in `driveway/static/img`. **Fout!** means that there is no current heartbeat or that both limit switches are active. After a server restart, it shows until the node's next callback, at most `GARAGE_HEARTBEAT_INTERVAL_SECONDS` later.
 
 ## Received beacon callbacks
 

@@ -51,6 +51,17 @@ async def read_settings(node: Node) -> dict[str, Any]:
         raise _error(node, str(exc) or type(exc).__name__) from exc
 
 
+async def pulse(node: Node, output: str) -> None:
+    """Send a pulse to the port or light of a garage node. The node decides what it does."""
+    try:
+        response = await _request(node, "POST", f"/api/v1/{output}?action=pulse")
+        if response.status_code == 503:
+            raise _error(node, "it is in test mode or updating its firmware. Try again later.", 409)
+        response.raise_for_status()
+    except (httpx.HTTPError, httpx.InvalidURL) as exc:
+        raise _error(node, str(exc) or type(exc).__name__) from exc
+
+
 async def change_settings(node: Node, changes: dict[str, Any]) -> dict[str, Any]:
     """Change settings of a node and return all its settings."""
     try:

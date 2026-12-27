@@ -11,7 +11,7 @@ from fastapi import HTTPException
 
 from driveway.config import CALLBACK_BASE_URL, WEB_PORT, heartbeat_interval, heartbeat_timeout
 from driveway.database import connect_db
-from driveway.node_client import Node, change_settings, is_node, read_settings
+from driveway.node_client import Node, change_settings, is_node, pulse, read_settings
 from driveway.schemas import Announcement, NodeSettings, NodeStatus
 from driveway.state import node_firmware, node_state_lock, node_statuses, node_sync_errors, node_synced
 
@@ -152,6 +152,16 @@ def remove_node(node_type: str, name: str) -> bool:
             for state in _NODE_STATE:
                 state.pop((node_type, name), None)
     return removed
+
+
+async def pulse_node(node_type: str, name: str, output: str) -> None:
+    node = get_node(node_type, name)
+    if node is None or not node["adopted"]:
+        raise HTTPException(status_code=404, detail="Node not found")
+    # The address may have been handed to another device since the node was last seen.
+    if not is_node(await read_settings(node), node_type, name):
+        raise HTTPException(status_code=502, detail=f"The device at {node['ip_address']} is not {name}")
+    await pulse(node, output)
 
 
 def _wanted_callbacks(node: dict[str, Any], current: dict[str, str], supplied: dict[str, str], adopting: bool) -> dict[str, str]:

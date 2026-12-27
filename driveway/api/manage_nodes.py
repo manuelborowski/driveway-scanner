@@ -1,10 +1,10 @@
 """HTTP endpoints for managing nodes of any type."""
 
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException
 
-from driveway.node_service import list_nodes, remove_node, update_node
+from driveway.node_service import list_nodes, pulse_node, remove_node, update_node
 from driveway.schemas import NodeSettings
 from driveway.state import saving_node
 
@@ -27,3 +27,9 @@ def delete_node(node_type: str, name: str) -> dict[str, bool]:
 async def patch_node(node_type: str, name: str, settings: NodeSettings) -> dict[str, Any]:
     with saving_node(node_type, name):
         return await update_node(node_type, name, settings)
+
+
+@router.post("/{node_type}/{name}/{output}/pulse")
+async def pulse_output(node_type: str, name: str, output: Literal["port", "light"]) -> dict[str, bool]:
+    await pulse_node(node_type, name, output)
+    return {"ok": True}

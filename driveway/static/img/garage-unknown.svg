@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="220" height="155" viewBox="0 0 220 155" role="img" aria-labelledby="title">
+  <title id="title">Fout!</title>
+  <defs>
+    <clipPath id="opening"><rect x="50" y="25" width="120" height="110"/></clipPath>
+  </defs>
+  
+  <rect x="50" y="25" width="120" height="110" fill="#ffe1e1"/>
+    <text x="110" y="87" font-family="Arial,sans-serif" font-size="35" font-weight="700"
+          fill="#c62828" text-anchor="middle" dominant-baseline="middle">Fout!</text>
+  <path d="M42 135 V15 H178 V135" fill="none" stroke="#c62828" stroke-width="6" stroke-linejoin="round"/>
+  <path d="M27 137 H193" stroke="#c62828" stroke-width="3" stroke-linecap="round"/>
+</svg>

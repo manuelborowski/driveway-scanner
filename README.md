@@ -107,19 +107,19 @@ Beacon filters are saved in SQLite and also sent to each adopted scanner when a 
 
 A new node type that follows this API can be adopted without changes to the server. To show its state on the page, add a `statusText` for it to `NODE_TYPES` in `driveway/static/js/nodes.js`.
 
-### Force-adopt a scanner node
+### Force-adopt a node
 
-A scanner node that does not announce itself, for example because it still belongs to another server, can be adopted by its address. Enter its IP address under **Adopting nodes** on the configuration page and click **Force-adopt scanner node**. The node does not have to be in orphan mode.
+A scanner or garage node that does not announce itself, for example because it still belongs to another server, can be adopted by its address. Enter its IP address under **Adopting nodes** on the configuration page and click **Force-adopt node**. The node does not have to be in orphan mode. The server reads from the node which type it is.
 
-The server sends the same settings as at a normal adoption, but replaces every callback URL on the node, so it no longer reports to the other server. Delete the node on that server too, because it keeps sending its beacon filters to the nodes it has saved.
+The server sends the same settings as at a normal adoption, but replaces every callback URL on the node, so it no longer reports to the other server. Delete the node on that server too, because it keeps sending its beacon filters to the scanners it has saved, and can still operate the door of a garage node.
 
-Nothing is saved if the node does not answer, if the device is not a scanner node, or if another node with the same name still answers at its own address. The page uses `POST /api/nodes/scanner/adopt` with `{"ip_address": "192.168.1.50"}`; add `api_port` if it is not 80.
+Nothing is saved if the node does not answer, if the device is not a node, or if another node of the same type and name still answers at its own address. A garage node refuses the change for about a second while its door relay is on, and in test or pristine mode if it was in orphan mode before. The page uses `POST /api/nodes/adopt` with `{"ip_address": "192.168.1.50"}`; add `api_port` if it is not 80.
 
 ### Versions
 
 The nodes need the common API: at least version 0.10 of `garage-node` and 0.5 of `driveway-scanner-node`. The server does not recognize older firmware.
 
-Server versions before 0.6 kept their nodes in other tables, which are no longer read, and gave the nodes other callback addresses. The beacon filters are kept. Adopt each node again after updating the server from such a version. If a node does not announce itself, [force-adopt](#force-adopt-a-scanner-node) it if it is a scanner, or put it in orphan mode first with its button, or with this command:
+Server versions before 0.6 kept their nodes in other tables, which are no longer read, and gave the nodes other callback addresses. The beacon filters are kept. Adopt each node again after updating the server from such a version. If a node does not announce itself, [force-adopt](#force-adopt-a-node) it, or put it in orphan mode first with its button, or with this command:
 
 ```powershell
 Invoke-RestMethod -Method Patch -Uri 'http://<node-ip>/api/v1/settings' -ContentType 'application/json' -Body '{"adopted":false}'
@@ -135,7 +135,7 @@ Before removing a node, the server asks it whether it really is in orphan mode (
 
 Click a saved node's name on the configuration page to collapse or expand its settings. The browser remembers which nodes are collapsed.
 
-Each saved node has one editable callback URL per topic. Clear a URL to end that subscription. Clear **Adopted** and save to return the node to orphan mode. Deleting a node only removes it from this server, so it must be put in orphan mode again before it can be adopted, or [force-adopted](#force-adopt-a-scanner-node) if it is a scanner.
+Each saved node has one editable callback URL per topic. Clear a URL to end that subscription. Clear **Adopted** and save to return the node to orphan mode. Deleting a node only removes it from this server, so it must be put in orphan mode again before it can be adopted, or [force-adopted](#force-adopt-a-node).
 
 The page shows the firmware version that every node reports in its announcements and callbacks. Versions are kept in memory, so a node shows **Firmware unknown** after a server restart until it is heard from again.
 

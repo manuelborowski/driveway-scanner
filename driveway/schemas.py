@@ -31,9 +31,12 @@ class NodeAddress(BaseModel):
     api_port: int = Field(default=80, ge=1, le=65535)
 
 
-class Announcement(BaseModel):
+class NodeIdentity(BaseModel):
     node: NodeType
     name: NodeName
+
+
+class Announcement(NodeIdentity):
     ip_address: IPv4Address
     api_port: int = Field(ge=1, le=65535)
     firmware_version: str = Field(max_length=32)

@@ -188,10 +188,10 @@ async function forceAdoptNode(event) {
   notice.textContent = `Contacting ${address}…`;
   button.disabled = true;
   try {
-    const node = await api(`api/nodes/${form.dataset.type}/adopt`, {method: 'POST', body: JSON.stringify({ip_address: address})});
+    const node = await api('api/nodes/adopt', {method: 'POST', body: JSON.stringify({ip_address: address})});
     form.reset();
-    notice.textContent = `${node.name} adopted; callbacks configured.`;
-    await refresh(form.dataset.type);
+    notice.textContent = `${capitalize(node.node_type)} node ${node.name} adopted; callbacks configured.`;
+    await refresh(node.node_type);
   } catch (error) { notice.textContent = error.message; }
   finally { button.disabled = false; }
 }

@@ -12,7 +12,7 @@ from fastapi import HTTPException
 from driveway.config import CALLBACK_BASE_URL, WEB_PORT, heartbeat_interval, heartbeat_timeout
 from driveway.database import connect_db
 from driveway.node_client import Node, change_settings, is_node, pulse, read_settings
-from driveway.schemas import Announcement, NodeLog, NodeSettings, NodeStatus
+from driveway.schemas import Announcement, NodeIdentity, NodeLog, NodeSettings, NodeStatus
 from driveway.state import node_firmware, node_state_lock, node_statuses, node_sync_errors, node_synced, saving_node
 
 logger = logging.getLogger("driveway.nodes")
@@ -187,15 +187,17 @@ def _wanted_callbacks(node: dict[str, Any], current: dict[str, str], supplied: d
     return {topic: url for topic, url in wanted.items() if url != current[topic]}
 
 
-async def force_adopt(node_type: str, ip_address: str, api_port: int) -> dict[str, Any]:
+async def force_adopt(ip_address: str, api_port: int) -> dict[str, Any]:
     """Adopt the node at this address in any mode, also if it now belongs to another server."""
-    # Its name is not known yet, so errors show the address.
-    device = {"node_type": node_type, "name": ip_address, "ip_address": ip_address, "api_port": api_port}
+    # Its type and name are not known yet, so errors show the address.
+    device = {"node_type": "", "name": ip_address, "ip_address": ip_address, "api_port": api_port}
     current = await read_settings(device)
-    name = current.get("name")
-    if current.get("node") != node_type or not isinstance(name, str) or not name:
-        raise HTTPException(status_code=409, detail=f"The device at {ip_address} is not a {node_type} node")
-    device["name"] = name
+    try:
+        identity = NodeIdentity.model_validate(current)
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=f"The device at {ip_address} is not a node") from exc
+    node_type, name = identity.node, identity.name
+    device.update(node_type=node_type, name=name)
     with saving_node(node_type, name):
         known = get_node(node_type, name)
         if known and (known["ip_address"], known["api_port"]) != (ip_address, api_port) and await _answers(known):

@@ -36,13 +36,13 @@ async def patch_node(node_type: str, name: str, settings: NodeSettings) -> dict[
             raise
 
 
-@router.post("/{node_type}/adopt")
-async def force_adopt_node(node_type: str, address: NodeAddress) -> dict[str, Any]:
+@router.post("/adopt")
+async def force_adopt_node(address: NodeAddress) -> dict[str, Any]:
     """Adopt the node at this address, also if it is not announcing itself."""
     try:
-        return await force_adopt(node_type, str(address.ip_address), address.api_port)
+        return await force_adopt(str(address.ip_address), address.api_port)
     except HTTPException as exc:
-        logger.warning("No %s node adopted at %s: %s", node_type, address.ip_address, exc.detail)
+        logger.warning("No node adopted at %s: %s", address.ip_address, exc.detail)
         raise
 
 

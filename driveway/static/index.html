@@ -83,11 +83,11 @@
   <section>
     <div class="section-head"><h2>Adopting nodes</h2><span id="adopting-count" class="count"></span></div>
     <div id="adopting-nodes" class="node-list"></div>
-    <form id="force-adopt-form" class="force-adopt-form" data-type="scanner">
-      <label>IP address of a scanner node that is not listed<input name="ip_address" placeholder="192.168.1.50" required pattern="\d{1,3}(\.\d{1,3}){3}" title="An IPv4 address, such as 192.168.1.50"></label>
-      <button type="submit">Force-adopt scanner node</button>
+    <form id="force-adopt-form" class="force-adopt-form">
+      <label>IP address of a scanner or garage node that is not listed<input name="ip_address" placeholder="192.168.1.50" required pattern="\d{1,3}(\.\d{1,3}){3}" title="An IPv4 address, such as 192.168.1.50"></label>
+      <button type="submit">Force-adopt node</button>
     </form>
-    <p class="hint">This also takes over a scanner node that belongs to another server.</p>
+    <p class="hint">This also takes over a node that belongs to another server.</p>
     <div id="force-adopt-notice" class="notice" role="status"></div>
   </section>
   <div id="saved-nodes"></div>

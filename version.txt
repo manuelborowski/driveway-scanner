@@ -8,3 +8,4 @@
 0.8: protect public access with key
 0.9: add logging
 0.10: add force-adopt button for scanner nodes
+0.11: force-adopt garage nodes too

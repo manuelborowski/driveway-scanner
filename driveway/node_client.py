@@ -20,7 +20,9 @@ def is_node(settings: dict[str, Any], node_type: str, name: str) -> bool:
 
 
 def _error(node: Node, reason: str, status_code: int = 502) -> HTTPException:
-    return HTTPException(status_code=status_code, detail=f"Could not update {node['node_type']} node {node['name']}: {reason}")
+    # The type of a node is unknown until it has answered at an address that the user entered.
+    label = f"{node['node_type']} node" if node["node_type"] else "the node at"
+    return HTTPException(status_code=status_code, detail=f"Could not update {label} {node['name']}: {reason}")
 
 
 async def _request(node: Node, method: str, path: str, json: dict[str, Any] | None = None) -> httpx.Response:

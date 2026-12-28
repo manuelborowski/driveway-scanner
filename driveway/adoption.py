@@ -26,6 +26,10 @@ def record_adoption(packet: Any) -> Announcement | None:
         remove_orphan_in_background(announcement.node, announcement.name, str(announcement.ip_address), announcement.api_port)
     else:
         record_announcement(announcement)
+        # A node repeats its announcement every few seconds until it is adopted.
+        if node is None:
+            logger.info("Found new %s node %s at %s:%s", announcement.node, announcement.name,
+                        announcement.ip_address, announcement.api_port)
     return announcement
 
 
@@ -78,11 +82,7 @@ def adoption_listener(stop_event: threading.Event) -> None:
             try:
                 data, address = sock.recvfrom(2048)
                 packet = json.loads(data.decode("utf-8"))
-                announcement = record_adoption(packet)
-                if announcement:
-                    logger.info("Heard announcement of %s node %s at %s:%s", announcement.node, announcement.name,
-                                announcement.ip_address, announcement.api_port)
-                else:
+                if record_adoption(packet) is None:
                     logger.warning("Ignored invalid adoption packet from %s: %r", address, packet)
             except socket.timeout:
                 continue

@@ -1,3 +1,4 @@
+/log/
 /instance/*
 !/instance/config.example.py
 .idea/**

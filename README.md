@@ -7,6 +7,7 @@ A small FastAPI and SQLite service for adopting `driveway-scanner-node`, `garage
 - `app.py` is the Uvicorn entry point (`app:app`).
 - `driveway/api/` contains the node, beacon-filter, and callback routes.
 - `driveway/access.py` requires the key from public addresses.
+- `driveway/log.py` sets up the [log files](#log-files).
 - `driveway/adoption.py` handles multicast adoption packets.
 - `driveway/orphans.py` removes saved nodes that are back in orphan mode.
 - `driveway/node_client.py` sends requests to the nodes.
@@ -26,6 +27,26 @@ uvicorn app:app --host 0.0.0.0 --port 5124
 ```
 
 Open `http://localhost:5124`. The server stores its database at `driveway/db/driveway-scanner.sqlite3`. Set `DB_PATH` in `instance/config.py` to use another path.
+
+## Log files
+
+The server logs to `log/driveway-scanner.log` in the project directory, and to the console. Each line has the local time, log level, function name and message:
+
+```text
+2026-12-28 13:30:05,123 INFO     pulse_node: Sent a pulse to the port of garage node garage
+```
+
+At 5 MB the file is renamed to `driveway-scanner.log.1` and a new one is started. The five latest old files are kept. Git ignores the directory.
+
+The log has starts and stops, new, changed and removed nodes, pulses, beacon changes, requests refused for lack of the [key](#access-from-public-addresses), warnings and errors. Individual requests and heartbeats are only shown on the console, by Uvicorn. If the key occurs in a message, the log shows `<key>` instead.
+
+The log of a garage node is stored in the same file, with the function name `record_log`:
+
+```text
+2026-12-28 13:30:05,456 INFO     record_log: garage node garage: output out_relais_port on (uptime 6.125 s)
+```
+
+The node sends these messages to its **Logging callback URL**, which is set when the node is adopted. For a node that was adopted by server 0.8 or earlier, copy the URL of its **Heartbeat callback URL** to that field on the configuration page and save. Clear the field to stop storing the node's log. The time in front is when the server received the message. After a network outage the node sends up to 32 held messages, and the uptime shows when each one happened. The [garage-node README](../garage-node/README.md#usb-serial-log) describes what it logs.
 
 ## Local configuration
 
@@ -63,7 +84,7 @@ If `PUBLIC_KEY` is empty, public addresses have no access at all. To withdraw a 
 
 A request that came through a reverse proxy also needs the key, because the server then only sees the address of the proxy. It recognizes such a request by its `X-Forwarded-For`, `X-Real-IP`, `Forwarded` or `Via` header, so the proxy must add one of these. The standard `proxy_params` of nginx does. This also means that the public name needs the key at home; only the direct address `http://<server-ip>:5124` works without it. A router that replaces the visitor's address with its own when forwarding a port cannot be recognized, and would let visitors in without the key.
 
-Share the link with `https://`, because the key is sent unencrypted over plain HTTP. If nginx runs on another machine, add `--forwarded-allow-ips <nginx-ip>` to the Uvicorn command, so that redirects also use HTTPS. The key also appears in the access logs of nginx and this server, and in the browser history.
+Share the link with `https://`, because the key is sent unencrypted over plain HTTP. If nginx runs on another machine, add `--forwarded-allow-ips <nginx-ip>` to the Uvicorn command, so that redirects also use HTTPS. The key also appears in the access log of nginx, in the requests that Uvicorn prints on the console, and in the browser history. It is left out of the [log files](#log-files).
 
 ## Network and node API
 
@@ -75,7 +96,7 @@ The `node` field gives the node type, such as `scanner` or `garage`. Invalid pac
 
 Adoption reads `GET /api/v1/settings` on the node and checks that it is the same node. It then sends these settings with `PATCH /api/v1/settings`:
 
-- `callbacks`: this server's address, `http://<server-ip>:5124/api/v1/callbacks`, for every topic without a URL saved here. The `logging` topic is left alone because this server does not store the log.
+- `callbacks`: this server's address, `http://<server-ip>:5124/api/v1/callbacks`, for every topic without a URL saved here.
 - `heartbeat_interval_seconds`: `NODE_HEARTBEAT_INTERVAL_SECONDS`, or `GARAGE_HEARTBEAT_INTERVAL_SECONDS` for a garage node.
 - `beacon_filters`, if the node has them.
 - `adopted`: `true`, which ends the announcements.

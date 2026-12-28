@@ -7,8 +7,8 @@ from fastapi import APIRouter, BackgroundTasks, Body, HTTPException
 from pydantic import ValidationError
 
 from driveway.beacon_service import normalize_mac
-from driveway.node_service import record_status, sync_node
-from driveway.schemas import BeaconObservation, NodeStatus
+from driveway.node_service import record_log, record_status, sync_node
+from driveway.schemas import BeaconObservation, NodeLog, NodeStatus
 from driveway.state import received_beacons, received_beacons_lock
 
 router = APIRouter(tags=["node callbacks"])
@@ -20,6 +20,10 @@ def receive_callback(background_tasks: BackgroundTasks, message: dict[str, Any] 
     try:
         if message.get("topic") == "beacon":
             record_beacon(BeaconObservation.model_validate(message))
+            return {"ok": True}
+        if message.get("topic") == "logging":
+            if not record_log(NodeLog.model_validate(message)):
+                raise HTTPException(status_code=404, detail="Node not found")
             return {"ok": True}
         status = NodeStatus.model_validate(message)
     except ValidationError as exc:

@@ -5,6 +5,7 @@ from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 STATIC_DIR = Path(__file__).resolve().parent / "static"
+LOG_DIR = BASE_DIR / "log"
 DB_PATH = ADOPT_GROUP = ADOPT_PORT = ADOPT_INTERFACE = WEB_PORT = CALLBACK_BASE_URL = PUBLIC_KEY = ""
 HEARTBEAT_TIMEOUT_SECONDS = 10
 NODE_HEARTBEAT_INTERVAL_SECONDS = 5

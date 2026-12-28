@@ -1,10 +1,13 @@
 """Access control: requests from public addresses need the key as the first part of the path."""
 
 import ipaddress
+import logging
 import secrets
 
 from starlette.responses import PlainTextResponse, RedirectResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
+
+logger = logging.getLogger("driveway.access")
 
 # A proxy adds these. The connection then has the proxy's address, which says nothing about the visitor's.
 _PROXY_HEADERS = {b"forwarded", b"via", b"x-forwarded-for", b"x-real-ip"}
@@ -42,6 +45,8 @@ class PublicKeyMiddleware:
                     return
                 scope = {**scope, "root_path": f"/{self.key}"}
             elif not is_private_request(scope):
+                # Without the path, because that can hold a key with a typing error.
+                logger.warning("Refused a request without the right key from %s", (scope["client"] or ["unknown"])[0])
                 await PlainTextResponse("Not Found", status_code=404)(scope, receive, send)
                 return
         await self.app(scope, receive, send)

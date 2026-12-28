@@ -6,3 +6,4 @@
 0.6: line up api of garage-node, driveway-scanner-node and driveway-scanner
 0.7: add mobile page
 0.8: protect public access with key
+0.9: add logging

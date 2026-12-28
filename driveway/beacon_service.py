@@ -1,5 +1,6 @@
 """Beacon filter helpers and synchronization with adopted nodes."""
 
+import logging
 from typing import Any
 
 from fastapi import HTTPException
@@ -9,6 +10,8 @@ from driveway.database import connect_db
 from driveway.node_client import change_settings
 from driveway.node_service import adopted_nodes, all_beacons
 from driveway.state import node_state_lock, node_synced
+
+logger = logging.getLogger("driveway.beacons")
 
 
 def normalize_mac(mac: str) -> str:
@@ -30,6 +33,7 @@ async def sync_beacon_filters() -> None:
         try:
             await change_settings(node, {"beacon_filters": filters})
         except HTTPException as exc:
+            logger.warning("%s", exc.detail)
             errors.append(exc.detail)
             continue
         with node_state_lock:
@@ -45,6 +49,7 @@ async def save_beacon(mac_address: str, min_rssi: int) -> dict[str, Any]:
         db.execute("INSERT INTO beacons(mac_address, min_rssi) VALUES (?, ?) ON CONFLICT(mac_address) DO UPDATE SET min_rssi=excluded.min_rssi",
                    (mac, min_rssi))
         db.commit()
+    logger.info("Saved beacon %s with minimum RSSI %s", mac, min_rssi)
     await sync_beacon_filters()
     return {"mac_address": mac, "min_rssi": min_rssi}
 
@@ -55,4 +60,5 @@ async def remove_beacon(mac_address: str) -> None:
         if not db.execute("DELETE FROM beacons WHERE mac_address=?", (mac,)).rowcount:
             raise HTTPException(status_code=404, detail="Beacon not found")
         db.commit()
+    logger.info("Removed beacon %s", mac)
     await sync_beacon_filters()

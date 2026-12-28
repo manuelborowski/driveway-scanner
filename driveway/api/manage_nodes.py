@@ -1,5 +1,6 @@
 """HTTP endpoints for managing nodes of any type."""
 
+import logging
 from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException
@@ -8,6 +9,7 @@ from driveway.node_service import list_nodes, pulse_node, remove_node, update_no
 from driveway.schemas import NodeSettings
 from driveway.state import saving_node
 
+logger = logging.getLogger("driveway.api")
 router = APIRouter(prefix="/api/nodes", tags=["nodes"])
 
 
@@ -20,16 +22,25 @@ def get_nodes() -> list[dict[str, Any]]:
 def delete_node(node_type: str, name: str) -> dict[str, bool]:
     if not remove_node(node_type, name):
         raise HTTPException(status_code=404, detail="Node not found")
+    logger.info("Removed %s node %s", node_type, name)
     return {"ok": True}
 
 
 @router.patch("/{node_type}/{name}")
 async def patch_node(node_type: str, name: str, settings: NodeSettings) -> dict[str, Any]:
     with saving_node(node_type, name):
-        return await update_node(node_type, name, settings)
+        try:
+            return await update_node(node_type, name, settings)
+        except HTTPException as exc:
+            logger.warning("Settings of %s node %s not changed: %s", node_type, name, exc.detail)
+            raise
 
 
 @router.post("/{node_type}/{name}/{output}/pulse")
 async def pulse_output(node_type: str, name: str, output: Literal["port", "light"]) -> dict[str, bool]:
-    await pulse_node(node_type, name, output)
+    try:
+        await pulse_node(node_type, name, output)
+    except HTTPException as exc:
+        logger.warning("No pulse sent to the %s of %s node %s: %s", output, node_type, name, exc.detail)
+        raise
     return {"ok": True}

@@ -12,13 +12,11 @@ from fastapi import HTTPException
 from driveway.config import CALLBACK_BASE_URL, WEB_PORT, heartbeat_interval, heartbeat_timeout
 from driveway.database import connect_db
 from driveway.node_client import Node, change_settings, is_node, pulse, read_settings
-from driveway.schemas import Announcement, NodeSettings, NodeStatus
+from driveway.schemas import Announcement, NodeLog, NodeSettings, NodeStatus
 from driveway.state import node_firmware, node_state_lock, node_statuses, node_sync_errors, node_synced
 
 logger = logging.getLogger("driveway.nodes")
 
-# This server has no receiver for these topics, so adopting a node leaves them as they are.
-OPTIONAL_TOPICS = {"logging"}
 _NODE_STATE = (node_statuses, node_firmware, node_synced, node_sync_errors)
 
 
@@ -75,6 +73,17 @@ def record_status(status: NodeStatus) -> bool:
                 # A garage node sends each topic over its own connection, so this can arrive after a newer heartbeat.
                 status.mode = previous.mode
         node_statuses[key] = (now, status)
+    return True
+
+
+def record_log(entry: NodeLog) -> bool:
+    """Add a message from the log of a known node to the log of this server."""
+    if get_node(entry.node, entry.name) is None:
+        return False
+    if entry.dropped:
+        logger.warning("%s node %s could not deliver %s earlier log messages", entry.node, entry.name, entry.dropped)
+    # The node holds messages while its network is down, so its uptime tells when this happened.
+    logger.info("%s node %s: %s (uptime %.3f s)", entry.node, entry.name, entry.message, entry.uptime_ms / 1000)
     return True
 
 
@@ -162,6 +171,7 @@ async def pulse_node(node_type: str, name: str, output: str) -> None:
     if not is_node(await read_settings(node), node_type, name):
         raise HTTPException(status_code=502, detail=f"The device at {node['ip_address']} is not {name}")
     await pulse(node, output)
+    logger.info("Sent a pulse to the %s of %s node %s", output, node_type, name)
 
 
 def _wanted_callbacks(node: dict[str, Any], current: dict[str, str], supplied: dict[str, str], adopting: bool) -> dict[str, str]:
@@ -171,7 +181,7 @@ def _wanted_callbacks(node: dict[str, Any], current: dict[str, str], supplied: d
         raise HTTPException(status_code=422, detail=f"{node['name']} has no topic {', '.join(sorted(unknown))}")
     wanted = dict(supplied)
     if adopting:
-        for topic in current.keys() - OPTIONAL_TOPICS:
+        for topic in current:
             if not wanted.get(topic):
                 wanted[topic] = node["callbacks"].get(topic) or default_callback_url(node)
     return {topic: url for topic, url in wanted.items() if url != current[topic]}
@@ -221,6 +231,8 @@ async def update_node(node_type: str, name: str, settings: NodeSettings) -> dict
                     state[node_type, new_name] = state.pop((node_type, name))
         if adopting:
             node_synced[node_type, new_name] = filters
+    if changes:
+        logger.info("Changed %s on %s node %s", ", ".join(changes), node_type, name)
     updated = get_node(node_type, new_name)
     if updated is None:
         raise HTTPException(status_code=404, detail="Node not found")

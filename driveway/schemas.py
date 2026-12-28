@@ -43,6 +43,17 @@ class NodeStatus(Announcement):
     uptime_seconds: int = Field(ge=0)
 
 
+class NodeLog(BaseModel):
+    """One message from the log of a node."""
+
+    node: NodeType
+    name: NodeName
+    uptime_ms: int = Field(ge=0)
+    message: str = Field(max_length=500)
+    # Earlier messages that the node could not deliver.
+    dropped: int = Field(default=0, ge=0)
+
+
 class Beacon(BaseModel):
     mac_address: str
     min_rssi: int = Field(ge=-127, le=0)

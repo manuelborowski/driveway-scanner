@@ -179,6 +179,25 @@ function adoptNode(event) {
   return nodeRequest(button, {method: 'PATCH', body: JSON.stringify({adopted: true})}, `${button.dataset.name} adopted; callbacks configured.`);
 }
 
+async function forceAdoptNode(event) {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const button = form.querySelector('button');
+  const notice = document.querySelector('#force-adopt-notice');
+  const address = form.elements.namedItem('ip_address').value;
+  notice.textContent = `Contacting ${address}…`;
+  button.disabled = true;
+  try {
+    const node = await api(`api/nodes/${form.dataset.type}/adopt`, {method: 'POST', body: JSON.stringify({ip_address: address})});
+    form.reset();
+    notice.textContent = `${node.name} adopted; callbacks configured.`;
+    await refresh(form.dataset.type);
+  } catch (error) { notice.textContent = error.message; }
+  finally { button.disabled = false; }
+}
+
+document.querySelector('#force-adopt-form').addEventListener('submit', forceAdoptNode);
+
 function saveNode(event) {
   event.preventDefault();
   const form = event.currentTarget;

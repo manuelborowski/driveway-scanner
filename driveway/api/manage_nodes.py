@@ -5,8 +5,8 @@ from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException
 
-from driveway.node_service import list_nodes, pulse_node, remove_node, update_node
-from driveway.schemas import NodeSettings
+from driveway.node_service import force_adopt, list_nodes, pulse_node, remove_node, update_node
+from driveway.schemas import NodeAddress, NodeSettings
 from driveway.state import saving_node
 
 logger = logging.getLogger("driveway.api")
@@ -34,6 +34,16 @@ async def patch_node(node_type: str, name: str, settings: NodeSettings) -> dict[
         except HTTPException as exc:
             logger.warning("Settings of %s node %s not changed: %s", node_type, name, exc.detail)
             raise
+
+
+@router.post("/{node_type}/adopt")
+async def force_adopt_node(node_type: str, address: NodeAddress) -> dict[str, Any]:
+    """Adopt the node at this address, also if it is not announcing itself."""
+    try:
+        return await force_adopt(node_type, str(address.ip_address), address.api_port)
+    except HTTPException as exc:
+        logger.warning("No %s node adopted at %s: %s", node_type, address.ip_address, exc.detail)
+        raise
 
 
 @router.post("/{node_type}/{name}/{output}/pulse")

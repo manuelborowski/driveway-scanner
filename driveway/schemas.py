@@ -26,6 +26,11 @@ class NodeSettings(BaseModel):
     adopted: bool | None = None
 
 
+class NodeAddress(BaseModel):
+    ip_address: IPv4Address
+    api_port: int = Field(default=80, ge=1, le=65535)
+
+
 class Announcement(BaseModel):
     node: NodeType
     name: NodeName

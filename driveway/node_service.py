@@ -13,7 +13,7 @@ from driveway.config import CALLBACK_BASE_URL, WEB_PORT, heartbeat_interval, hea
 from driveway.database import connect_db
 from driveway.node_client import Node, change_settings, is_node, pulse, read_settings
 from driveway.schemas import Announcement, NodeLog, NodeSettings, NodeStatus
-from driveway.state import node_firmware, node_state_lock, node_statuses, node_sync_errors, node_synced
+from driveway.state import node_firmware, node_state_lock, node_statuses, node_sync_errors, node_synced, saving_node
 
 logger = logging.getLogger("driveway.nodes")
 
@@ -185,6 +185,49 @@ def _wanted_callbacks(node: dict[str, Any], current: dict[str, str], supplied: d
             if not wanted.get(topic):
                 wanted[topic] = node["callbacks"].get(topic) or default_callback_url(node)
     return {topic: url for topic, url in wanted.items() if url != current[topic]}
+
+
+async def force_adopt(node_type: str, ip_address: str, api_port: int) -> dict[str, Any]:
+    """Adopt the node at this address in any mode, also if it now belongs to another server."""
+    # Its name is not known yet, so errors show the address.
+    device = {"node_type": node_type, "name": ip_address, "ip_address": ip_address, "api_port": api_port}
+    current = await read_settings(device)
+    name = current.get("name")
+    if current.get("node") != node_type or not isinstance(name, str) or not name:
+        raise HTTPException(status_code=409, detail=f"The device at {ip_address} is not a {node_type} node")
+    device["name"] = name
+    with saving_node(node_type, name):
+        known = get_node(node_type, name)
+        if known and (known["ip_address"], known["api_port"]) != (ip_address, api_port) and await _answers(known):
+            raise HTTPException(status_code=409, detail=f"Another {node_type} node named {name} answers at {known['ip_address']}. "
+                                                        "Give one of them another name first.")
+        filters = all_beacons()
+        wanted = {
+            # Every topic, because the node can still have the URLs of another server.
+            "callbacks": dict.fromkeys(current["callbacks"], default_callback_url(device)),
+            "heartbeat_interval_seconds": heartbeat_interval(node_type),
+            "beacon_filters": filters,
+            "adopted": True,
+        }
+        saved = await change_settings(device, {setting: value for setting, value in wanted.items() if setting in current})
+        with connect_db() as db:
+            db.execute("""
+                INSERT INTO devices(node_type, name, ip_address, api_port, callbacks, adopted) VALUES (?, ?, ?, ?, ?, 1)
+                ON CONFLICT(node_type, name) DO UPDATE SET ip_address=excluded.ip_address, api_port=excluded.api_port,
+                    callbacks=excluded.callbacks, adopted=1, last_seen=CURRENT_TIMESTAMP
+            """, (node_type, name, ip_address, api_port, json.dumps(saved["callbacks"])))
+        with node_state_lock:
+            node_synced[node_type, name] = filters
+    logger.info("Force-adopted %s node %s at %s:%s", node_type, name, ip_address, api_port)
+    return get_node(node_type, name) or {}
+
+
+async def _answers(node: dict[str, Any]) -> bool:
+    """Whether a known node can still be reached at its saved address."""
+    try:
+        return is_node(await read_settings(node), node["node_type"], node["name"])
+    except HTTPException:
+        return False
 
 
 async def update_node(node_type: str, name: str, settings: NodeSettings) -> dict[str, Any]:

@@ -8,7 +8,8 @@ from fastapi import HTTPException
 from driveway.config import MAC_PATTERN
 from driveway.database import connect_db
 from driveway.node_client import change_settings
-from driveway.node_service import adopted_nodes, all_beacons
+from driveway.node_service import adopted_nodes, beacon_filters
+from driveway.schemas import Beacon
 from driveway.state import node_state_lock, node_synced
 
 logger = logging.getLogger("driveway.beacons")
@@ -23,8 +24,13 @@ def normalize_mac(mac: str) -> str:
     return value
 
 
+def all_beacons() -> list[dict[str, Any]]:
+    with connect_db() as db:
+        return [dict(row) for row in db.execute("SELECT mac_address, type, name, min_rssi FROM beacons ORDER BY mac_address")]
+
+
 async def sync_beacon_filters() -> None:
-    filters = all_beacons()
+    filters = beacon_filters()
     errors = []
     for node in adopted_nodes():
         # Only nodes that report beacons have filters.
@@ -43,15 +49,20 @@ async def sync_beacon_filters() -> None:
                                                     "at the node's next heartbeat.")
 
 
-async def save_beacon(mac_address: str, min_rssi: int) -> dict[str, Any]:
-    mac = normalize_mac(mac_address)
+async def save_beacon(beacon: Beacon) -> dict[str, Any]:
+    mac = normalize_mac(beacon.mac_address)
+    before = beacon_filters()
     with connect_db() as db:
-        db.execute("INSERT INTO beacons(mac_address, min_rssi) VALUES (?, ?) ON CONFLICT(mac_address) DO UPDATE SET min_rssi=excluded.min_rssi",
-                   (mac, min_rssi))
+        db.execute("""
+            INSERT INTO beacons(mac_address, type, name, min_rssi) VALUES (?, ?, ?, ?)
+            ON CONFLICT(mac_address) DO UPDATE SET type=excluded.type, name=excluded.name, min_rssi=excluded.min_rssi
+        """, (mac, beacon.type, beacon.name, beacon.min_rssi))
         db.commit()
-    logger.info("Saved beacon %s with minimum RSSI %s", mac, min_rssi)
-    await sync_beacon_filters()
-    return {"mac_address": mac, "min_rssi": min_rssi}
+    logger.info("Saved beacon %s: %s %s, minimum RSSI %s", mac, beacon.type, beacon.name, beacon.min_rssi)
+    # The nodes do not use the type and name.
+    if beacon_filters() != before:
+        await sync_beacon_filters()
+    return {**beacon.model_dump(), "mac_address": mac}
 
 
 async def remove_beacon(mac_address: str) -> None:

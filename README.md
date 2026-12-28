@@ -104,7 +104,7 @@ Adoption reads `GET /api/v1/settings` on the node and checks that it is the same
 
 The server selects its local IPv4 route to each node. Set `CALLBACK_BASE_URL` in `instance/config.py` if a specific node-reachable base URL is needed (for example `http://192.168.1.203:5124`).
 
-Beacon filters are saved in SQLite and also sent to each adopted scanner when a filter changes. The server checks the filters and the heartbeat interval saved on a node, and corrects them, at the first heartbeat after the node powers up, after the server restarts, or after a change could not be delivered. It recognizes a power-up by the `uptime_seconds` in the heartbeat, so the node's heartbeat callback must point to this server. If a callback comes from a new IP address, the server stores that too.
+Beacon filters are saved in SQLite, with the type (Eye Beacon or BCN02) and name of the beacon for use on the pages. The MAC address and minimum RSSI are also sent to each adopted scanner when a filter changes. The server checks the filters and the heartbeat interval saved on a node, and corrects them, at the first heartbeat after the node powers up, after the server restarts, or after a change could not be delivered. It recognizes a power-up by the `uptime_seconds` in the heartbeat, so the node's heartbeat callback must point to this server. If a callback comes from a new IP address, the server stores that too.
 
 A new node type that follows this API can be adopted without changes to the server. To show its state on the page, add a `statusText` for it to `NODE_TYPES` in `driveway/static/js/nodes.js`.
 
@@ -164,13 +164,14 @@ Saved nodes have a green border while heartbeats are current and an orange borde
 
 ## Calibrate page
 
-Open `http://<server-ip>:5124/calibrate` on a phone to record which RSSI the scanners measure at each position of the car. A scanner only reports beacons that pass their [filter](#network-and-node-api), so set a low minimum RSSI, such as -127, for the tag in the car first.
+Open `http://<server-ip>:5124/calibrate` on a phone to record which RSSI the scanners measure at each position of the car. A scanner only reports beacons that pass their [filter](#network-and-node-api), so set a low minimum RSSI, such as -127, for the tag in the car first. The page shows the type and name that are saved with the filter, looked up by the MAC address of the beacon.
 
-The driveway has five areas: A (not at home), B (between the road and scanner 1), C (between scanners 1 and 2), D (between scanner 2 and the garage) and E (in the garage). Select the type of BLE tag in the car, the run with **+** and **-**, and the direction with **Leaving** or **Returning**. Push a round button when the car is in an area, and an arrow button when it crosses from one area to the next. Every push is recorded, also a second one of the same button, and buttons can be skipped. A pushed button is green until the tag, run or direction changes.
+The driveway has five areas: A (not at home), B (between the road and scanner 1), C (between scanners 1 and 2), D (between scanner 2 and the garage) and E (in the garage). Select the run with **+** and **-**, and the direction with **Leaving** or **Returning**. Click **Start recording**, and push a round button when the car is in an area, and an arrow button when it crosses from one area to the next. Every push is recorded, also a second one of the same button, and buttons can be skipped. A pushed button is green until the run or direction changes.
 
-The server records while the page is open, and for 30 minutes after the page was last in contact. It stores the current tag, run and direction in `calibration_session`, and the rest in these tables, with times in UTC:
+The server records the beacons until you click **Stop recording**, also when the page is closed. It stops by itself two hours after the start. The position buttons only work while it records. The current run and direction are stored in `calibration_session`, and the rest in these tables, with times in UTC:
 
-- `calibration_beacons`: `received_at`, `tag`, `run`, `direction`, `scanner`, `beacon_mac`, `rssi` and the scanner's `uptime_ms`.
-- `calibration_marks`: `pressed_at`, `tag`, `run`, `direction` and `position`, which is an area (`C`) or a crossing (`C-D`, in both directions).
+- `calibration_beacons`: `received_at`, `run`, `direction`, `scanner`, `beacon_mac`, `rssi` and the scanner's `uptime_ms`.
+  The type and name are in `beacons`: join on `beacons.mac_address = calibration_beacons.beacon_mac`.
+- `calibration_marks`: `pressed_at`, `run`, `direction` and `position`, which is an area (`C`) or a crossing (`C-D`, in both directions).
 
-Without a connection, for example when the phone leaves the Wi-Fi, the page keeps the pushes and sends them later with the time at which they were made. Beacons received in the meantime then get the right tag, run and direction too. Use the [public address](#access-from-public-addresses) to stay connected on mobile data.
+Without a connection, for example when the phone leaves the Wi-Fi, the page keeps the pushes and sends them later with the time at which they were made. Beacons received in the meantime then get the right run and direction too, but a start or stop only takes effect when it reaches the server. Use the [public address](#access-from-public-addresses) to stay connected on mobile data.

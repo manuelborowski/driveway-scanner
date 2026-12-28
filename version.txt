@@ -10,3 +10,4 @@
 0.10: add force-adopt button for scanner nodes
 0.11: force-adopt garage nodes too
 0.12: add mobile calibrate page
+0.13: beacon type and name, start/stop button on calibrate page

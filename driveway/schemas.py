@@ -64,6 +64,8 @@ class NodeLog(BaseModel):
 
 class Beacon(BaseModel):
     mac_address: str
+    type: Literal["Eye Beacon", "BCN02"]
+    name: Annotated[str, StringConstraints(strip_whitespace=True, max_length=40)] = ""
     min_rssi: int = Field(ge=-127, le=0)
 
 
@@ -74,14 +76,22 @@ class BeaconObservation(BaseModel):
     uptime_ms: int = Field(ge=0)
 
 
-class CalibrationSession(BaseModel):
-    """The BLE tag, run and direction selected on the calibrate page."""
+class CalibrationAction(BaseModel):
+    """A button pushed on the calibrate page."""
 
-    tag: Literal["Eye Beacon", "BCN02"]
+    # Time since the push. The page can be offline for a while, and its clock can differ.
+    age_ms: int = Field(ge=0, le=30 * 24 * 3600 * 1000)
+
+
+class CalibrationRecording(CalibrationAction):
+    recording: bool
+
+
+class CalibrationSession(CalibrationAction):
+    """The run and direction selected on the calibrate page."""
+
     run: int = Field(ge=1, le=9999)
     direction: Literal["leaving", "returning"]
-    # Time since the button was pushed. The page can be offline for a while, and its clock can differ.
-    age_ms: int = Field(ge=0, le=30 * 24 * 3600 * 1000)
 
 
 class CalibrationMark(CalibrationSession):

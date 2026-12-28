@@ -19,9 +19,8 @@
     button:active { filter: brightness(.85); }
     button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
     button:disabled { opacity: .4; cursor: default; }
-    .tag { display: flex; align-items: center; gap: 12px; }
-    select { flex: 1; min-width: 0; height: 42px; padding: 0 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--ink); font: inherit; font-weight: 700; }
-    select:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+    #recording { height: 44px; border-radius: 12px; background: var(--mint); color: #12251a; }
+    #recording[data-recording="true"] { background: #e8776c; color: #2a0f0c; }
     .controls { display: flex; justify-content: space-between; gap: 10px; }
     .run, .direction { display: flex; align-items: center; height: 44px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); overflow: hidden; }
     .run button { width: 46px; height: 100%; background: transparent; color: var(--mint); font-size: 26px; line-height: 1; }
@@ -54,12 +53,9 @@
 </head>
 <body>
 <main>
-  <label><span>Received beacons: time, scanner, RSSI (dBm), beacon</span>
+  <label><span>Received beacons: time, scanner, RSSI (dBm), tag</span>
     <textarea id="beacons" readonly></textarea></label>
-  <div class="tag">
-    <label for="tag">BLE tag</label>
-    <select id="tag" disabled><option>Eye Beacon</option><option>BCN02</option></select>
-  </div>
+  <button type="button" id="recording" disabled>Start recording</button>
   <div class="controls">
     <div class="run" role="group" aria-label="Current run">
       <button type="button" id="previous-run" aria-label="Previous run" disabled>&minus;</button>

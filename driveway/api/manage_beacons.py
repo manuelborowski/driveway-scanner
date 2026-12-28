@@ -17,7 +17,7 @@ def get_beacons() -> list[dict[str, Any]]:
 
 @router.post("")
 async def upsert_beacon(beacon: Beacon) -> dict[str, Any]:
-    return await save_beacon(beacon.mac_address, beacon.min_rssi)
+    return await save_beacon(beacon)
 
 
 @router.delete("/{mac_address}")

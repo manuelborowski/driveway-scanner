@@ -20,7 +20,8 @@ logger = logging.getLogger("driveway.nodes")
 _NODE_STATE = (node_statuses, node_firmware, node_synced, node_sync_errors)
 
 
-def all_beacons() -> list[dict[str, Any]]:
+def beacon_filters() -> list[dict[str, Any]]:
+    """The filters as the nodes know them, without the type and name of the beacon."""
     with connect_db() as db:
         return [dict(row) for row in db.execute("SELECT mac_address, min_rssi FROM beacons ORDER BY mac_address")]
 
@@ -96,7 +97,7 @@ async def sync_node(node_type: str, name: str) -> None:
     node = get_node(node_type, name)
     if node is None or not node["adopted"]:
         return
-    filters = all_beacons()
+    filters = beacon_filters()
     with node_state_lock:
         if node_synced.get(key) == filters:
             return
@@ -203,7 +204,7 @@ async def force_adopt(ip_address: str, api_port: int) -> dict[str, Any]:
         if known and (known["ip_address"], known["api_port"]) != (ip_address, api_port) and await _answers(known):
             raise HTTPException(status_code=409, detail=f"Another {node_type} node named {name} answers at {known['ip_address']}. "
                                                         "Give one of them another name first.")
-        filters = all_beacons()
+        filters = beacon_filters()
         wanted = {
             # Every topic, because the node can still have the URLs of another server.
             "callbacks": dict.fromkeys(current["callbacks"], default_callback_url(device)),
@@ -254,7 +255,7 @@ async def update_node(node_type: str, name: str, settings: NodeSettings) -> dict
     callbacks = _wanted_callbacks(node, current["callbacks"], settings.callbacks or {}, adopting)
     if callbacks:
         changes["callbacks"] = callbacks
-    filters = all_beacons()
+    filters = beacon_filters()
     if adopting:
         wanted = {"heartbeat_interval_seconds": heartbeat_interval(node_type), "beacon_filters": filters}
         changes.update({setting: value for setting, value in wanted.items() if setting in current and current[setting] != value})

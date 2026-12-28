@@ -1,15 +1,15 @@
-// Calibrate page: shows the received beacons, and records the BLE tag, the run, the direction and the position of the car.
+// Calibrate page: shows the received beacons, and records the run, the direction and the position of the car.
 const REFRESH_MS = 1000;
 const QUEUE_KEY = 'calibration-queue';
 
 const field = document.querySelector('#beacons');
 const notice = document.querySelector('#notice');
-const tagSelect = document.querySelector('#tag');
+const recordingButton = document.querySelector('#recording');
 const positions = [...document.querySelectorAll('[data-position]')];
 const directions = [...document.querySelectorAll('[data-direction]')];
 // Changes that the server has not confirmed yet, oldest first. They survive a reload of the page.
 const queue = JSON.parse(localStorage.getItem(QUEUE_KEY) || '[]');
-// The tag, run, direction and pushed buttons. The server only sets them when the page opens.
+// The run, direction, pushed buttons and whether beacons are recorded. The server only sets the first three when the page opens.
 let session = null;
 let sending = false;
 let online = true;
@@ -42,7 +42,7 @@ async function sendQueue() {
 }
 
 function record(path, body) {
-  queue.push({path, at: Date.now(), body: {tag: session.tag, run: session.run, direction: session.direction, ...body}});
+  queue.push({path, at: Date.now(), body: {run: session.run, direction: session.direction, ...body}});
   saveQueue();
   render();
   sendQueue();
@@ -55,9 +55,10 @@ function changeSession(change) {
 }
 
 function render() {
-  const {tag, run, direction, pressed} = session;
-  tagSelect.value = tag;
-  tagSelect.disabled = false;
+  const {run, direction, pressed, recording} = session;
+  recordingButton.textContent = recording ? 'Stop recording' : 'Start recording';
+  recordingButton.dataset.recording = recording;
+  recordingButton.disabled = false;
   document.querySelector('#run').textContent = `Run ${run}`;
   document.querySelector('#previous-run').disabled = run <= 1;
   document.querySelector('#next-run').disabled = false;
@@ -67,7 +68,7 @@ function render() {
   }
   for (const button of positions) {
     const {position} = button.dataset;
-    button.disabled = false;
+    button.disabled = !recording;
     button.setAttribute('aria-pressed', pressed.has(position));
     if (position.includes('-')) {
       // The garage is at the top, so the car goes down when it leaves.
@@ -85,24 +86,33 @@ function renderNotice() {
 
 function renderBeacons(beacons) {
   // Replacing the text would undo a selection or scroll position.
-  const text = beacons.map(({received_at: time, name, rssi, beacon_mac: mac}) =>
-    `${new Date(time).toLocaleTimeString('en-GB')} ${name} ${rssi} ${mac}`).join('\n') || 'No beacons received yet.';
+  const text = beacons.map(({received_at: time, scanner, rssi, beacon_mac: mac, type, name}) =>
+    `${new Date(time).toLocaleTimeString('en-GB')} ${scanner} ${rssi} ${type ? `${type} ${name}`.trim() : mac}`).join('\n') || 'No beacons received yet.';
   if (field.value !== text) field.value = text;
 }
 
 async function refresh() {
   await sendQueue();
-  // Without the queued changes, the server's tag, run and direction are out of date.
+  // Without the queued changes, the server's run and direction are out of date.
   if (queue.length) return;
   const shown = session;
   try {
-    const state = await post('poll', {});
+    const response = await fetch('api/calibration', {cache: 'no-store', signal: AbortSignal.timeout(5000)});
+    if (!response.ok) throw new Error(`Request failed (${response.status})`);
+    const state = await response.json();
     online = true;
     if (!session) {
-      session = {tag: state.tag, run: state.run, direction: state.direction, pressed: new Set(state.pressed)};
-      render();
+      session = {run: state.run, direction: state.direction, pressed: new Set(state.pressed)};
     }
-    if (shown === session || !shown) beaconCount = state.beacon_count;
+    // Not if a button was pushed during the request.
+    if (!queue.length && (shown === session || !shown)) {
+      beaconCount = state.beacon_count;
+      // The server also stops by itself after a while.
+      if (session.recording !== state.recording) {
+        session.recording = state.recording;
+        render();
+      }
+    }
     renderBeacons(state.latest_beacons);
   } catch { online = false; }
   renderNotice();
@@ -113,7 +123,10 @@ async function poll() {
   setTimeout(poll, REFRESH_MS);
 }
 
-tagSelect.addEventListener('change', () => changeSession({tag: tagSelect.value}));
+recordingButton.addEventListener('click', () => {
+  session = {...session, recording: !session.recording};
+  record('recording', {recording: session.recording});
+});
 document.querySelector('#previous-run').addEventListener('click', () => changeSession({run: session.run - 1}));
 document.querySelector('#next-run').addEventListener('click', () => changeSession({run: session.run + 1}));
 directions.forEach((button) => button.addEventListener('click', () => {

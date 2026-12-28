@@ -14,7 +14,7 @@
     h1 { font-size: clamp(32px, 5vw, 48px); line-height: 1.1; letter-spacing: -.04em; margin: 8px 0; }
     p { color: var(--muted); margin: 0; }
     .status { color: var(--muted); font-size: 13px; white-space: nowrap; }
-    .nav-links { display: flex; align-items: center; gap: 16px; }
+    .nav-links { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
     .nav-links a { color: var(--mint); font-size: 13px; text-decoration: none; }
     .nav-links a:hover { text-decoration: underline; }
     .status:before { content: ''; display: inline-block; width: 8px; height: 8px; background: var(--mint); border-radius: 50%; margin-right: 8px; }
@@ -50,8 +50,8 @@
     .context-menu button:hover { background: #302321; }
     form { display: grid; grid-template-columns: 1fr 1.5fr auto; gap: 12px; align-items: end; margin-top: 18px; }
     label { color: var(--muted); font-size: 12px; display: grid; gap: 6px; }
-    input { width: 100%; color: var(--ink); background: #101513; border: 1px solid var(--line); border-radius: 8px; padding: 10px 11px; font: inherit; outline: none; }
-    input:focus { border-color: #6fae8b; }
+    input, select { width: 100%; color: var(--ink); background: #101513; border: 1px solid var(--line); border-radius: 8px; padding: 10px 11px; font: inherit; outline: none; }
+    input:focus, select:focus { border-color: #6fae8b; }
     .toggle { display: flex; align-items: center; gap: 8px; padding: 10px 0; color: var(--ink); font-size: 13px; white-space: nowrap; }
     .toggle input { width: 16px; height: 16px; accent-color: #83d2a7; }
     button { border: 0; border-radius: 8px; padding: 10px 14px; background: var(--mint); color: #12251a; font: inherit; font-size: 13px; font-weight: 650; cursor: pointer; white-space: nowrap; }
@@ -59,19 +59,20 @@
     .save-row { display: flex; gap: 14px; align-items: center; }
     .empty { border: 1px dashed #3c4943; border-radius: 14px; padding: 30px; text-align: center; color: var(--muted); }
     .panel { padding: 20px; }
-    .beacon-form { grid-template-columns: 1.2fr 1fr auto; margin: 0 0 18px; }
+    .beacon-form { grid-template-columns: 1.5fr 1fr .8fr .8fr auto; margin: 0 0 18px; }
     .force-adopt-form { grid-template-columns: 1fr auto; }
     .beacon-table { width: 100%; border-collapse: collapse; }
     .beacon-table th, .beacon-table td { border-top: 1px solid var(--line); padding: 11px 8px; text-align: left; }
     .beacon-table th { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .08em; }
     .beacon-table td:last-child, .beacon-table th:last-child { text-align: right; }
-    .beacon-rssi-form { display: flex; align-items: center; gap: 8px; margin: 0; }
-    .beacon-rssi-form input { width: 86px; padding: 7px 8px; }
-    .beacon-rssi-form button { padding: 8px 10px; }
+    .beacon-row-form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; }
+    .beacon-row-form input, .beacon-row-form select { width: 125px; padding: 7px 8px; }
+    .beacon-row-form input[name="min_rssi"] { width: 72px; }
+    .beacon-row-form button { padding: 8px 10px; }
     .remove { background: #302321; color: #f2ada0; }
     .notice { min-height: 20px; color: var(--warn); font-size: 13px; margin-top: 9px; }
     .hint { margin-top: 14px; font-size: 12px; }
-    @media (max-width: 700px) { main { padding: 30px 16px 55px; } header { align-items: start; flex-direction: column; } form, .force-adopt-form { grid-template-columns: 1fr; } .save-row { justify-content: space-between; } .panel, article { padding: 16px; } }
+    @media (max-width: 700px) { main { padding: 30px 16px 55px; } header { align-items: start; flex-direction: column; } form, .force-adopt-form, .beacon-form { grid-template-columns: 1fr; } .beacon-table thead { display: none; } .beacon-table tr { display: block; border-top: 1px solid var(--line); padding: 8px 0; } .beacon-table td { display: block; border: 0; padding: 5px 0; } .beacon-table td:last-child { text-align: left; } .save-row { justify-content: space-between; } .panel, article { padding: 16px; } }
   </style>
 </head>
 <body>
@@ -96,6 +97,8 @@
     <div class="panel">
       <form id="beacon-form" class="beacon-form">
         <label>MAC address<input name="mac_address" placeholder="AABBCCDDEEFF or AA:BB:CC:DD:EE:FF" required pattern="([0-9A-Fa-f]{12}|([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2})"></label>
+        <label>Name<input name="name" maxlength="40" placeholder="Car"></label>
+        <label>Type<select name="type" required></select></label>
         <label>Minimum RSSI (dBm)<input name="min_rssi" type="number" min="-127" max="0" value="-80" required></label>
         <button type="submit">Save beacon</button>
       </form>

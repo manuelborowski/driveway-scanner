@@ -4,16 +4,21 @@ from typing import Any
 
 from fastapi import APIRouter
 
-from driveway.calibration import change_session, poll_calibration, record_mark
-from driveway.schemas import CalibrationMark, CalibrationSession
+from driveway.calibration import calibration_state, change_recording, change_session, record_mark
+from driveway.schemas import CalibrationMark, CalibrationRecording, CalibrationSession
 
 router = APIRouter(prefix="/api/calibration", tags=["calibration"])
 
 
-@router.post("/poll")
-def poll() -> dict[str, Any]:
-    """Current run and latest beacons. This also keeps the recording going."""
-    return poll_calibration()
+@router.get("")
+def get_calibration() -> dict[str, Any]:
+    return calibration_state()
+
+
+@router.post("/recording")
+def set_recording(recording: CalibrationRecording) -> dict[str, bool]:
+    change_recording(recording)
+    return {"ok": True}
 
 
 @router.post("/session")

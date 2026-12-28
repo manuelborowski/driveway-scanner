@@ -18,6 +18,8 @@ def init_db() -> None:
         db.execute("""
             CREATE TABLE IF NOT EXISTS beacons (
                 mac_address TEXT PRIMARY KEY,
+                type TEXT NOT NULL DEFAULT '',
+                name TEXT NOT NULL DEFAULT '',
                 min_rssi INTEGER NOT NULL CHECK(min_rssi BETWEEN -127 AND 0)
             )
         """)
@@ -33,14 +35,14 @@ def init_db() -> None:
                 PRIMARY KEY (node_type, name)
             )
         """)
-        # One row: the BLE tag, run and direction selected on the calibrate page.
+        # One row: the run and direction selected on the calibrate page, and when recording ends.
         db.execute("""
             CREATE TABLE IF NOT EXISTS calibration_session (
                 id INTEGER PRIMARY KEY CHECK(id = 1),
-                tag TEXT NOT NULL DEFAULT 'Eye Beacon',
                 run INTEGER NOT NULL DEFAULT 1,
                 direction TEXT NOT NULL DEFAULT 'leaving',
-                started_at TEXT NOT NULL DEFAULT ''
+                started_at TEXT NOT NULL DEFAULT '',
+                recording_until TEXT NOT NULL DEFAULT ''
             )
         """)
         db.execute("INSERT OR IGNORE INTO calibration_session(id) VALUES (1)")
@@ -48,7 +50,6 @@ def init_db() -> None:
             CREATE TABLE IF NOT EXISTS calibration_beacons (
                 id INTEGER PRIMARY KEY,
                 received_at TEXT NOT NULL,
-                tag TEXT NOT NULL DEFAULT '',
                 run INTEGER NOT NULL,
                 direction TEXT NOT NULL,
                 scanner TEXT NOT NULL,
@@ -61,13 +62,12 @@ def init_db() -> None:
             CREATE TABLE IF NOT EXISTS calibration_marks (
                 id TEXT PRIMARY KEY,
                 pressed_at TEXT NOT NULL,
-                tag TEXT NOT NULL DEFAULT '',
                 run INTEGER NOT NULL,
                 direction TEXT NOT NULL,
                 position TEXT NOT NULL
             )
         """)
-        # The first tables had no tag. Runs recorded in those keep an empty one.
-        for table, default in (("session", "Eye Beacon"), ("beacons", ""), ("marks", "")):
-            if not db.execute("SELECT 1 FROM pragma_table_info(?) WHERE name='tag'", (f"calibration_{table}",)).fetchone():
-                db.execute(f"ALTER TABLE calibration_{table} ADD COLUMN tag TEXT NOT NULL DEFAULT '{default}'")
+        # Columns added in version 0.13.
+        for table, column in (("beacons", "type"), ("beacons", "name"), ("calibration_session", "recording_until")):
+            if not db.execute("SELECT 1 FROM pragma_table_info(?) WHERE name=?", (table, column)).fetchone():
+                db.execute(f"ALTER TABLE {table} ADD COLUMN {column} TEXT NOT NULL DEFAULT ''")

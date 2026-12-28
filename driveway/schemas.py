@@ -2,7 +2,7 @@
 
 import re
 from ipaddress import IPv4Address
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
 from pydantic_core import PydanticCustomError
@@ -72,3 +72,20 @@ class BeaconObservation(BaseModel):
     beacon_mac: str
     rssi: int = Field(ge=-127, le=20)
     uptime_ms: int = Field(ge=0)
+
+
+class CalibrationSession(BaseModel):
+    """The BLE tag, run and direction selected on the calibrate page."""
+
+    tag: Literal["Eye Beacon", "BCN02"]
+    run: int = Field(ge=1, le=9999)
+    direction: Literal["leaving", "returning"]
+    # Time since the button was pushed. The page can be offline for a while, and its clock can differ.
+    age_ms: int = Field(ge=0, le=30 * 24 * 3600 * 1000)
+
+
+class CalibrationMark(CalibrationSession):
+    """A pushed button: the car is in an area, or crosses from one to the next."""
+
+    id: str = Field(min_length=1, max_length=40)
+    position: Literal["A", "B", "C", "D", "E", "A-B", "B-C", "C-D", "D-E"]

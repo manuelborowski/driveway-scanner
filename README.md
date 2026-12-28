@@ -9,6 +9,7 @@ A small FastAPI and SQLite service for adopting `driveway-scanner-node`, `garage
 - `driveway/access.py` requires the key from public addresses.
 - `driveway/log.py` sets up the [log files](#log-files).
 - `driveway/adoption.py` handles multicast adoption packets.
+- `driveway/calibration.py` records the runs of the [calibrate page](#calibrate-page).
 - `driveway/orphans.py` removes saved nodes that are back in orphan mode.
 - `driveway/node_client.py` sends requests to the nodes.
 - `driveway/database.py`, `driveway/schemas.py`, and `driveway/*_service.py` hold persistence, request models, and shared operations.
@@ -160,3 +161,16 @@ Beacon observations are held in memory and shown at `http://localhost:5124/recei
 ## Heartbeats
 
 Saved nodes have a green border while heartbeats are current and an orange border when no heartbeat has arrived within `HEARTBEAT_TIMEOUT_SECONDS` (default 10 seconds, configurable in `instance/config.py`). The server sets adopted scanners to send heartbeats every `NODE_HEARTBEAT_INTERVAL_SECONDS` (default 5 seconds).
+
+## Calibrate page
+
+Open `http://<server-ip>:5124/calibrate` on a phone to record which RSSI the scanners measure at each position of the car. A scanner only reports beacons that pass their [filter](#network-and-node-api), so set a low minimum RSSI, such as -127, for the tag in the car first.
+
+The driveway has five areas: A (not at home), B (between the road and scanner 1), C (between scanners 1 and 2), D (between scanner 2 and the garage) and E (in the garage). Select the type of BLE tag in the car, the run with **+** and **-**, and the direction with **Leaving** or **Returning**. Push a round button when the car is in an area, and an arrow button when it crosses from one area to the next. Every push is recorded, also a second one of the same button, and buttons can be skipped. A pushed button is green until the tag, run or direction changes.
+
+The server records while the page is open, and for 30 minutes after the page was last in contact. It stores the current tag, run and direction in `calibration_session`, and the rest in these tables, with times in UTC:
+
+- `calibration_beacons`: `received_at`, `tag`, `run`, `direction`, `scanner`, `beacon_mac`, `rssi` and the scanner's `uptime_ms`.
+- `calibration_marks`: `pressed_at`, `tag`, `run`, `direction` and `position`, which is an area (`C`) or a crossing (`C-D`, in both directions).
+
+Without a connection, for example when the phone leaves the Wi-Fi, the page keeps the pushes and sends them later with the time at which they were made. Beacons received in the meantime then get the right tag, run and direction too. Use the [public address](#access-from-public-addresses) to stay connected on mobile data.

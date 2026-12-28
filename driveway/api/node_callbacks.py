@@ -7,6 +7,7 @@ from fastapi import APIRouter, BackgroundTasks, Body, HTTPException
 from pydantic import ValidationError
 
 from driveway.beacon_service import normalize_mac
+from driveway.calibration import record_calibration_beacon
 from driveway.node_service import record_log, record_status, sync_node
 from driveway.schemas import BeaconObservation, NodeLog, NodeStatus
 from driveway.state import received_beacons, received_beacons_lock
@@ -46,6 +47,7 @@ def record_beacon(beacon: BeaconObservation) -> None:
     }
     with received_beacons_lock:
         received_beacons.appendleft(record)
+    record_calibration_beacon(record)
 
 
 @router.get("/api/received-beacons")

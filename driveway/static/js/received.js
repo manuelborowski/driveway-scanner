@@ -8,7 +8,7 @@ const formatReceivedAt = (value) => {
 };
 
 async function refresh() {
-  const response = await fetch('/api/received-beacons');
+  const response = await fetch('api/received-beacons');
   if (!response.ok) throw new Error(`Request failed (${response.status})`);
   const records = await response.json();
   document.querySelector('#count').textContent = `${records.length} recent`;

@@ -18,7 +18,7 @@ function createCard(name) {
 
 function setState(card, output, icon, state, text) {
   const image = card.querySelector(`.${output}-icon`);
-  const source = `/static/img/${icon}-${state}.svg`;
+  const source = `static/img/${icon}-${state}.svg`;
   // Setting the same source again would restart the animation.
   if (image.getAttribute('src') !== source) image.src = source;
   image.alt = text[state];
@@ -42,7 +42,7 @@ function render(nodes) {
 async function refresh() {
   let message = '';
   try {
-    const response = await fetch('/api/nodes', {cache: 'no-store', signal: AbortSignal.timeout(5000)});
+    const response = await fetch('api/nodes', {cache: 'no-store', signal: AbortSignal.timeout(5000)});
     if (!response.ok) throw new Error();
     const nodes = (await response.json()).filter((node) => node.node_type === 'garage' && node.adopted);
     render(nodes);
@@ -64,7 +64,7 @@ async function pulse(name, button) {
   button.disabled = true;
   errorUntil = 0;
   try {
-    const response = await fetch(`/api/nodes/garage/${encodeURIComponent(name)}/${button.dataset.output}/pulse`, {method: 'POST'});
+    const response = await fetch(`api/nodes/garage/${encodeURIComponent(name)}/${button.dataset.output}/pulse`, {method: 'POST'});
     if (!response.ok) showError(response.status === 409 ? 'De garage is in testmodus of wordt bijgewerkt. Probeer het later opnieuw.' : 'De garage antwoordt niet.');
   } catch { showError('Geen verbinding met de server.'); }
   button.dataset.busy = 'false';

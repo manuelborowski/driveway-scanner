@@ -8,9 +8,10 @@ from fastapi import FastAPI
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
+from driveway.access import PublicKeyMiddleware
 from driveway.adoption import adoption_listener
 from driveway.api import manage_beacons, manage_nodes, node_callbacks
-from driveway.config import STATIC_DIR
+from driveway.config import PUBLIC_KEY, STATIC_DIR
 from driveway.database import init_db
 from driveway.version import get_version
 
@@ -26,6 +27,7 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(title="Driveway Scanner", lifespan=lifespan)
+app.add_middleware(PublicKeyMiddleware, key=PUBLIC_KEY)
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 app.include_router(manage_nodes.router)
 app.include_router(manage_beacons.router)

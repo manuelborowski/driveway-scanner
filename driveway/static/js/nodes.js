@@ -19,7 +19,7 @@ const NODE_TYPES = {
 const nodeType = (type) => NODE_TYPES[type] || {empty: ''};
 const capitalize = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 const nodeKey = (node) => `${node.node_type}:${node.name}`;
-const nodePath = (element) => `/api/nodes/${encodeURIComponent(element.dataset.type)}/${encodeURIComponent(element.dataset.name)}`;
+const nodePath = (element) => `api/nodes/${encodeURIComponent(element.dataset.type)}/${encodeURIComponent(element.dataset.name)}`;
 const nodeData = (node) => `data-type="${esc(node.node_type)}" data-name="${esc(node.name)}"`;
 
 function nodeMeta(node) {

@@ -6,6 +6,7 @@ A small FastAPI and SQLite service for adopting `driveway-scanner-node`, `garage
 
 - `app.py` is the Uvicorn entry point (`app:app`).
 - `driveway/api/` contains the node, beacon-filter, and callback routes.
+- `driveway/access.py` requires the key from public addresses.
 - `driveway/adoption.py` handles multicast adoption packets.
 - `driveway/orphans.py` removes saved nodes that are back in orphan mode.
 - `driveway/node_client.py` sends requests to the nodes.
@@ -41,11 +42,28 @@ HEARTBEAT_TIMEOUT_SECONDS = 10
 NODE_HEARTBEAT_INTERVAL_SECONDS = 5
 GARAGE_HEARTBEAT_TIMEOUT_SECONDS = 75
 GARAGE_HEARTBEAT_INTERVAL_SECONDS = 30
+PUBLIC_KEY = ""
 ```
 
 `DB_PATH`, `ADOPT_GROUP`, `ADOPT_PORT`, and `WEB_PORT` are required and have no built-in defaults. A relative `DB_PATH` is resolved from the project directory. The remaining settings are optional.
 
 `WEB_PORT` must match Uvicorn's `--port` argument. `ADOPT_INTERFACE` can remain empty for automatic interface detection. `CALLBACK_BASE_URL` can remain empty to select the server address routed to each node.
+
+## Access from public addresses
+
+Every page, API endpoint and file needs the key when the request comes from a public address. The key is the first part of the path, for example `https://<public-name>/<key>/mobile`. Without the right key the server answers 404. Requests from private addresses, such as the nodes and devices on the home network, work with and without the key, so a link with the key can also be used at home.
+
+Set `PUBLIC_KEY` in `instance/config.py` to at least 16 letters, digits, hyphens or underscores, and restart the server. This command makes one:
+
+```powershell
+py -c "import secrets; print(secrets.token_hex(16))"
+```
+
+If `PUBLIC_KEY` is empty, public addresses have no access at all. To withdraw a key that has leaked, replace it and restart the server.
+
+A request that came through a reverse proxy also needs the key, because the server then only sees the address of the proxy. It recognizes such a request by its `X-Forwarded-For`, `X-Real-IP`, `Forwarded` or `Via` header, so the proxy must add one of these. The standard `proxy_params` of nginx does. This also means that the public name needs the key at home; only the direct address `http://<server-ip>:5124` works without it. A router that replaces the visitor's address with its own when forwarding a port cannot be recognized, and would let visitors in without the key.
+
+Share the link with `https://`, because the key is sent unencrypted over plain HTTP. If nginx runs on another machine, add `--forwarded-allow-ips <nginx-ip>` to the Uvicorn command, so that redirects also use HTTPS. The key also appears in the access logs of nginx and this server, and in the browser history.
 
 ## Network and node API
 
@@ -100,7 +118,7 @@ Each saved garage node also shows its door position, light and mode. Its name ca
 
 ## Mobile page
 
-Open `http://<server-ip>:5124/mobile` on a phone to operate the door and the light of each adopted garage node. The page has no login, so anyone on the network can operate the door.
+Open `http://<server-ip>:5124/mobile` on a phone to operate the door and the light of each adopted garage node. The page has no login, so anyone on the network can operate the door. From a public address, the [key](#access-from-public-addresses) is needed.
 
 The icons show the last state that the node sent, and each button sends it one pulse with `POST /api/nodes/garage/<name>/port/pulse` or `.../light/pulse`. The node decides what a pulse does and keeps track of the door: see [Door state](../garage-node/README.md#door-state).
 

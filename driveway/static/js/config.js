@@ -11,7 +11,7 @@ async function api(path, options = {}) {
 }
 
 async function refresh(forceNodeType = null, forceBeaconRender = false) {
-  const [nodes, beacons] = await Promise.all([api('/api/nodes'), api('/api/beacons')]);
+  const [nodes, beacons] = await Promise.all([api('api/nodes'), api('api/beacons')]);
   renderAdopting(nodes.filter((node) => !node.adopted));
   renderSaved(nodes.filter((node) => node.adopted), forceNodeType);
   const beaconForms = [...document.querySelectorAll('.beacon-rssi-form')];
@@ -41,7 +41,7 @@ document.querySelector('#beacon-form').addEventListener('submit', async (event) 
   const notice = document.querySelector('#beacon-notice');
   notice.textContent = '';
   try {
-    await api('/api/beacons', {method: 'POST', body: JSON.stringify({mac_address: data.get('mac_address'), min_rssi: Number(data.get('min_rssi'))})});
+    await api('api/beacons', {method: 'POST', body: JSON.stringify({mac_address: data.get('mac_address'), min_rssi: Number(data.get('min_rssi'))})});
     form.reset();
     form.elements.namedItem('min_rssi').value = '-80';
     notice.textContent = 'Beacon saved and sent to adopted nodes.';
@@ -56,7 +56,7 @@ async function updateBeaconRssi(event) {
   const notice = document.querySelector('#beacon-notice');
   notice.textContent = '';
   try {
-    await api('/api/beacons', {method: 'POST', body: JSON.stringify({mac_address: form.dataset.mac, min_rssi: Number(data.get('min_rssi'))})});
+    await api('api/beacons', {method: 'POST', body: JSON.stringify({mac_address: form.dataset.mac, min_rssi: Number(data.get('min_rssi'))})});
     notice.textContent = `Updated ${form.dataset.mac}; filter sent to adopted nodes.`;
     await refresh(null, true);
   } catch (error) { notice.textContent = error.message; }
@@ -65,7 +65,7 @@ async function updateBeaconRssi(event) {
 async function removeBeacon(event) {
   const notice = document.querySelector('#beacon-notice');
   notice.textContent = '';
-  try { await api(`/api/beacons/${encodeURIComponent(event.currentTarget.dataset.delete)}`, {method: 'DELETE'}); await refresh(null, true); }
+  try { await api(`api/beacons/${encodeURIComponent(event.currentTarget.dataset.delete)}`, {method: 'DELETE'}); await refresh(null, true); }
   catch (error) { notice.textContent = error.message; }
 }
 

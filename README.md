@@ -154,6 +154,14 @@ The icons show the last state that the node sent, and each button sends it one p
 
 The icons are the `garage-*.svg` and `light-*.svg` files in `driveway/static/img`. **Fout!** means that there is no current heartbeat or that both limit switches are active. After a server restart, it shows until the node's next callback, at most `GARAGE_HEARTBEAT_INTERVAL_SECONDS` later.
 
+### Install as an app on Android
+
+Open the page in Chrome through the [public address](#access-from-public-addresses), `https://<public-name>/<key>/mobile`, and choose **Install app** or **Add to Home screen** in the menu. Chrome only installs a page as an app over HTTPS, so `http://<server-ip>:5124/mobile` gives a plain shortcut at most. The app needs a connection to the server.
+
+The app keeps the address with the key. After replacing the key, remove the app and install it again from the new address. To build the app, Chrome sends that address to a Google service, so Google receives the key too.
+
+The app is described in `driveway/static/mobile.webmanifest`. Its icons, `app-*.png` in `driveway/static/img`, were made from `garage-closed.svg`, because Android needs PNG files. The maskable one has a background and a margin, so that Android can cut it to the shape of the other icons.
+
 ## Received beacon callbacks
 
 Beacon observations are held in memory and shown at `http://localhost:5124/received` (latest 200 displayed, up to 1000 retained until server restart).

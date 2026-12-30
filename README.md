@@ -9,6 +9,7 @@ A small FastAPI and SQLite service for adopting `driveway-scanner-node`, `garage
 - `driveway/access.py` requires the key from public addresses.
 - `driveway/log.py` sets up the [log files](#log-files).
 - `driveway/adoption.py` handles multicast adoption packets.
+- `driveway/detection.py` recognizes a car that leaves or returns, `driveway/presence.py` keeps the events, and `driveway/garage_control.py` operates the door and light.
 - `driveway/calibration.py` records the runs of the [calibrate page](#calibrate-page).
 - `driveway/orphans.py` removes saved nodes that are back in orphan mode.
 - `driveway/node_client.py` sends requests to the nodes.
@@ -65,6 +66,8 @@ NODE_HEARTBEAT_INTERVAL_SECONDS = 5
 GARAGE_HEARTBEAT_TIMEOUT_SECONDS = 75
 GARAGE_HEARTBEAT_INTERVAL_SECONDS = 30
 PUBLIC_KEY = ""
+FRONT_SCANNER = "scanner-1"
+BACK_SCANNER = "scanner-2"
 ```
 
 `DB_PATH`, `ADOPT_GROUP`, `ADOPT_PORT`, and `WEB_PORT` are required and have no built-in defaults. A relative `DB_PATH` is resolved from the project directory. The remaining settings are optional.
@@ -183,3 +186,29 @@ The server records the beacons until you click **Stop recording**, also when the
 - `calibration_marks`: `pressed_at`, `run`, `direction` and `position`, which is an area (`C`) or a crossing (`C-D`, in both directions).
 
 Without a connection, for example when the phone leaves the Wi-Fi, the page keeps the pushes and sends them later with the time at which they were made. Beacons received in the meantime then get the right run and direction too, but a start or stop only takes effect when it reaches the server. Use the [public address](#access-from-public-addresses) to stay connected on mobile data.
+
+## Leaving and returning
+
+The server follows every beacon that has a [filter](#network-and-node-api), and recognizes when the car it is in leaves or returns. Keep the tag in the car: someone who walks past both scanners with it looks the same.
+
+Scanner 1 is at the front corner of the house and scanner 2 at the back corner, facing each other. Their node names are `scanner-1` and `scanner-2`; set `FRONT_SCANNER` and `BACK_SCANNER` in `instance/config.py` if yours have other names. The events are recognized between the road and scanner 1:
+
+- **Leaving**: the tag passed scanner 1 after scanner 2, and scanner 2 now receives it better than scanner 1, but weaker than between the scanners. A car that stops on the driveway and goes back to the garage does not leave.
+- **Returning**: the tag was away, and scanner 1 starts to receive it better than scanner 2.
+
+A new tag counts as being at home. If leaving is missed, the tag still counts as being at home, so its next return is not recognized either. After that it is right again.
+
+The signal levels are relative to the strongest signal of the tag at the scanners. That comes from the runs on the [calibrate page](#calibrate-page), so calibrate a new type of tag first, and restart the server to use the runs. The levels then follow the median of the last 10 times that the tag left, by at most 10 dB. The log gets a warning if the signal of a tag becomes weak, or if far fewer beacons are received than usual. The detection is in `driveway/detection.py`.
+
+If **Operate the garage automatically** is on, on the configuration page, the server then operates the adopted garage node. It is off at first, and there must be exactly one garage node.
+
+| Event | Door | Light |
+|---|---|---|
+| Returning | Opens, also if it is closing | On |
+| Leaving | Closes. If it is still opening, the server waits until it is open. | Off |
+
+A door that is stopped halfway is left as it is, because the direction of the next pulse is not certain. If the door was closed, the garage node switches the light off again after five minutes. If it was already open, the light stays on until it is switched off.
+
+**The door closes without anyone watching.** Only use this with a door that stops or reverses by itself when something is in the way.
+
+The configuration page shows the latest events and what was done, and the log has them too. The table `tag_events` has all events, with times in UTC. `trip_beacons` has the beacons received from a minute before a tag comes near a scanner until two minutes after, for 30 days.

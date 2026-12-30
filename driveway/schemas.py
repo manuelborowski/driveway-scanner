@@ -99,3 +99,7 @@ class CalibrationMark(CalibrationSession):
 
     id: str = Field(min_length=1, max_length=40)
     position: Literal["A", "B", "C", "D", "E", "A-B", "B-C", "C-D", "D-E"]
+
+
+class GarageControl(BaseModel):
+    enabled: bool

@@ -53,6 +53,19 @@ async def read_settings(node: Node) -> dict[str, Any]:
         raise _error(node, str(exc) or type(exc).__name__) from exc
 
 
+async def read_status(node: Node) -> dict[str, Any]:
+    """Read the current status of a node. Check with is_node() that it is the right one."""
+    try:
+        response = await _request(node, "GET", "/api/v1/status")
+        response.raise_for_status()
+        status = response.json()
+        if not isinstance(status, dict):
+            raise ValueError("its status is not valid")
+        return status
+    except (httpx.HTTPError, httpx.InvalidURL, ValueError) as exc:
+        raise _error(node, str(exc) or type(exc).__name__) from exc
+
+
 async def pulse(node: Node, output: str) -> None:
     """Send a pulse to the port or light of a garage node. The node decides what it does."""
     try:

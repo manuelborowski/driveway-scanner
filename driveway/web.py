@@ -11,7 +11,7 @@ from fastapi.staticfiles import StaticFiles
 
 from driveway.access import PublicKeyMiddleware
 from driveway.adoption import adoption_listener
-from driveway.api import calibration, manage_beacons, manage_nodes, node_callbacks
+from driveway.api import calibration, garage_control, manage_beacons, manage_nodes, node_callbacks
 from driveway.config import PUBLIC_KEY, STATIC_DIR
 from driveway.database import init_db
 from driveway.log import setup_logging
@@ -40,6 +40,7 @@ app.include_router(manage_nodes.router)
 app.include_router(manage_beacons.router)
 app.include_router(node_callbacks.router)
 app.include_router(calibration.router)
+app.include_router(garage_control.router)
 
 
 @app.get("/api/version")

@@ -19,7 +19,7 @@
     .nav-links a:hover { text-decoration: underline; }
     .status:before { content: ''; display: inline-block; width: 8px; height: 8px; background: var(--mint); border-radius: 50%; margin-right: 8px; }
     section { margin-top: 30px; }
-    .section-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 13px; }
+    .section-head { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: baseline; justify-content: space-between; margin-bottom: 13px; }
     h2 { font-size: 20px; letter-spacing: -.02em; margin: 0; }
     .count { color: var(--muted); font-size: 13px; }
     .node-list { display: grid; gap: 12px; }
@@ -65,6 +65,7 @@
     .beacon-table th, .beacon-table td { border-top: 1px solid var(--line); padding: 11px 8px; text-align: left; }
     .beacon-table th { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .08em; }
     .beacon-table td:last-child, .beacon-table th:last-child { text-align: right; }
+    .event-table td:last-child, .event-table th:last-child { text-align: left; }
     .beacon-row-form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; }
     .beacon-row-form input, .beacon-row-form select { width: 125px; padding: 7px 8px; }
     .beacon-row-form input[name="min_rssi"] { width: 72px; }
@@ -107,9 +108,19 @@
       <div id="beacon-notice" class="notice" role="status"></div>
     </div>
   </section>
+  <section>
+    <div class="section-head"><h2>Leaving and returning</h2><span id="tag-locations" class="count"></span></div>
+    <div class="panel">
+      <label class="toggle"><input id="garage-control" type="checkbox" disabled> Operate the garage automatically</label>
+      <p class="hint">Returning opens the door and switches the light on. Leaving closes the door and switches the light off.</p>
+      <div id="garage-control-notice" class="notice" role="status"></div>
+      <div id="tag-events"></div>
+    </div>
+  </section>
 </main>
 <script src="static/js/nodes.js" defer></script>
 <script src="static/js/config.js" defer></script>
+<script src="static/js/events.js" defer></script>
 <script src="static/js/version.js" defer></script>
 </body>
 </html>

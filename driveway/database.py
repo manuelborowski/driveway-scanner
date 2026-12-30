@@ -71,3 +71,33 @@ def init_db() -> None:
         for table, column in (("beacons", "type"), ("beacons", "name"), ("calibration_session", "recording_until")):
             if not db.execute("SELECT 1 FROM pragma_table_info(?) WHERE name=?", (table, column)).fetchone():
                 db.execute(f"ALTER TABLE {table} ADD COLUMN {column} TEXT NOT NULL DEFAULT ''")
+        # One row: whether the events below operate the garage.
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS garage_control (
+                id INTEGER PRIMARY KEY CHECK(id = 1),
+                enabled INTEGER NOT NULL DEFAULT 0
+            )
+        """)
+        db.execute("INSERT OR IGNORE INTO garage_control(id) VALUES (1)")
+        # The latest event of a tag tells whether it is at home. Only leaving has the peaks and the number of beacons.
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS tag_events (
+                id INTEGER PRIMARY KEY,
+                occurred_at TEXT NOT NULL,
+                beacon_mac TEXT NOT NULL,
+                event TEXT NOT NULL,
+                peak_1 INTEGER,
+                peak_2 INTEGER,
+                beacon_count INTEGER,
+                result TEXT NOT NULL DEFAULT ''
+            )
+        """)
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS trip_beacons (
+                id INTEGER PRIMARY KEY,
+                received_at TEXT NOT NULL,
+                scanner INTEGER NOT NULL,
+                beacon_mac TEXT NOT NULL,
+                rssi INTEGER NOT NULL
+            )
+        """)

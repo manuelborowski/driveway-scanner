@@ -12,3 +12,4 @@
 0.12: add mobile calibrate page
 0.13: beacon type and name, start/stop button on calibrate page
 0.14: make mobile page installable on android
+0.15: detect leaving and returning of tags, operate garage door and light

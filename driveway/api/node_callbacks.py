@@ -8,7 +8,9 @@ from pydantic import ValidationError
 
 from driveway.beacon_service import normalize_mac
 from driveway.calibration import record_calibration_beacon
+from driveway.garage_control import handle_event
 from driveway.node_service import record_log, record_status, sync_node
+from driveway.presence import TagEvent, observe_tag
 from driveway.schemas import BeaconObservation, NodeLog, NodeStatus
 from driveway.state import received_beacons, received_beacons_lock
 
@@ -20,7 +22,10 @@ def receive_callback(background_tasks: BackgroundTasks, message: dict[str, Any] 
     """Receive a callback of any topic from any node type. The body says what it is."""
     try:
         if message.get("topic") == "beacon":
-            record_beacon(BeaconObservation.model_validate(message))
+            event = record_beacon(BeaconObservation.model_validate(message))
+            if event:
+                # The scanner sends no other beacons until it has its answer, and operating the door takes a while.
+                background_tasks.add_task(handle_event, event)
             return {"ok": True}
         if message.get("topic") == "logging":
             if not record_log(NodeLog.model_validate(message)):
@@ -37,7 +42,7 @@ def receive_callback(background_tasks: BackgroundTasks, message: dict[str, Any] 
     return {"ok": True}
 
 
-def record_beacon(beacon: BeaconObservation) -> None:
+def record_beacon(beacon: BeaconObservation) -> TagEvent | None:
     record = {
         "name": beacon.name,
         "beacon_mac": normalize_mac(beacon.beacon_mac),
@@ -48,6 +53,7 @@ def record_beacon(beacon: BeaconObservation) -> None:
     with received_beacons_lock:
         received_beacons.appendleft(record)
     record_calibration_beacon(record)
+    return observe_tag(record["beacon_mac"], beacon.name, beacon.rssi)
 
 
 @router.get("/api/received-beacons")

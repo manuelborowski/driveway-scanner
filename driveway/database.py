@@ -12,9 +12,22 @@ def connect_db() -> sqlite3.Connection:
     return db
 
 
+def _has_column(db: sqlite3.Connection, table: str, column: str) -> bool:
+    return db.execute("SELECT 1 FROM pragma_table_info(?) WHERE name=?", (table, column)).fetchone() is not None
+
+
 def init_db() -> None:
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     with connect_db() as db:
+        # Change everything or, after an error, nothing.
+        db.execute("BEGIN IMMEDIATE")
+        # Before version 0.16, these tables had a run and a direction, which follow from the pushed buttons.
+        # SQLite before 3.35 cannot drop a column, so the other columns are copied to a new table below.
+        old_tables = [table for table in ("calibration_beacons", "calibration_marks") if _has_column(db, table, "run")]
+        for table in old_tables:
+            db.execute(f"ALTER TABLE {table} RENAME TO old_{table}")
+        if _has_column(db, "calibration_session", "run"):
+            db.execute("DROP TABLE calibration_session")
         db.execute("""
             CREATE TABLE IF NOT EXISTS beacons (
                 mac_address TEXT PRIMARY KEY,
@@ -63,13 +76,12 @@ def init_db() -> None:
         """)
         # Columns added in version 0.13.
         for table, column in (("beacons", "type"), ("beacons", "name"), ("calibration_session", "recording_until")):
-            if not db.execute("SELECT 1 FROM pragma_table_info(?) WHERE name=?", (table, column)).fetchone():
+            if not _has_column(db, table, column):
                 db.execute(f"ALTER TABLE {table} ADD COLUMN {column} TEXT NOT NULL DEFAULT ''")
-        # Columns removed in version 0.17. The trips and their direction follow from the pushed buttons.
-        for table in ("calibration_session", "calibration_beacons", "calibration_marks"):
-            for column in ("run", "direction"):
-                if db.execute("SELECT 1 FROM pragma_table_info(?) WHERE name=?", (table, column)).fetchone():
-                    db.execute(f"ALTER TABLE {table} DROP COLUMN {column}")
+        for table in old_tables:
+            columns = ", ".join(row["name"] for row in db.execute("SELECT name FROM pragma_table_info(?)", (table,)))
+            db.execute(f"INSERT INTO {table}({columns}) SELECT {columns} FROM old_{table}")
+            db.execute(f"DROP TABLE old_{table}")
         # One row: whether the events below operate the garage.
         db.execute("""
             CREATE TABLE IF NOT EXISTS garage_control (

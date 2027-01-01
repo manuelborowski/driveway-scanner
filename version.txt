@@ -14,3 +14,4 @@
 0.14: make mobile page installable on android
 0.15: detect leaving and returning of tags, operate garage door and light
 0.16: more reliable detection of leaving, store fewer beacons, reused run numbers.  Simpler calibrate page, trips and direction follow from the pushed buttons
+0.17: also starts with SQLite older than 3.35

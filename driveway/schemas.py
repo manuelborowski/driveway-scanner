@@ -87,15 +87,8 @@ class CalibrationRecording(CalibrationAction):
     recording: bool
 
 
-class CalibrationSession(CalibrationAction):
-    """The run and direction selected on the calibrate page."""
-
-    run: int = Field(ge=1, le=9999)
-    direction: Literal["leaving", "returning"]
-
-
-class CalibrationMark(CalibrationSession):
-    """A pushed button: the car is in an area, or crosses from one to the next."""
+class CalibrationMark(CalibrationAction):
+    """A pushed button: the car is in an area, or crosses between two areas in either direction."""
 
     id: str = Field(min_length=1, max_length=40)
     position: Literal["A", "B", "C", "D", "E", "A-B", "B-C", "C-D", "D-E"]

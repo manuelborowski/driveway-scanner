@@ -4,8 +4,8 @@ from typing import Any
 
 from fastapi import APIRouter
 
-from driveway.calibration import calibration_state, change_recording, change_session, record_mark
-from driveway.schemas import CalibrationMark, CalibrationRecording, CalibrationSession
+from driveway.calibration import calibration_state, change_recording, record_mark
+from driveway.schemas import CalibrationMark, CalibrationRecording
 
 router = APIRouter(prefix="/api/calibration", tags=["calibration"])
 
@@ -18,12 +18,6 @@ def get_calibration() -> dict[str, Any]:
 @router.post("/recording")
 def set_recording(recording: CalibrationRecording) -> dict[str, bool]:
     change_recording(recording)
-    return {"ok": True}
-
-
-@router.post("/session")
-def set_session(session: CalibrationSession) -> dict[str, bool]:
-    change_session(session)
     return {"ok": True}
 
 

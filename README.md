@@ -10,7 +10,7 @@ A small FastAPI and SQLite service for adopting `driveway-scanner-node`, `garage
 - `driveway/log.py` sets up the [log files](#log-files).
 - `driveway/adoption.py` handles multicast adoption packets.
 - `driveway/detection.py` recognizes a car that leaves or returns, `driveway/presence.py` keeps the events, and `driveway/garage_control.py` operates the door and light.
-- `driveway/calibration.py` records the runs of the [calibrate page](#calibrate-page).
+- `driveway/calibration.py` records the trips of the [calibrate page](#calibrate-page).
 - `driveway/orphans.py` removes saved nodes that are back in orphan mode.
 - `driveway/node_client.py` sends requests to the nodes.
 - `driveway/database.py`, `driveway/schemas.py`, and `driveway/*_service.py` hold persistence, request models, and shared operations.
@@ -177,15 +177,17 @@ Saved nodes have a green border while heartbeats are current and an orange borde
 
 Open `http://<server-ip>:5124/calibrate` on a phone to record which RSSI the scanners measure at each position of the car. A scanner only reports beacons that pass their [filter](#network-and-node-api), so set a low minimum RSSI, such as -127, for the tag in the car first. The page shows the type and name that are saved with the filter, looked up by the MAC address of the beacon.
 
-The driveway has five areas: A (not at home), B (between the road and scanner 1), C (between scanners 1 and 2), D (between scanner 2 and the garage) and E (in the garage). Select the run with **+** and **-**, and the direction with **Leaving** or **Returning**. Click **Start recording**, and push a round button when the car is in an area, and an arrow button when it crosses from one area to the next. Every push is recorded, also a second one of the same button, and buttons can be skipped. A pushed button is green until the run or direction changes.
+The driveway has five areas: A (not at home), B (between the road and scanner 1), C (between scanners 1 and 2), D (between scanner 2 and the garage) and E (in the garage). Click **Start recording**, and push a round button when the car is in an area, and an arrow button when it crosses between two areas, in either direction. Every push is recorded, also a second one of the same button, and buttons can be skipped.
 
-The server records the beacons until you click **Stop recording**, also when the page is closed. It stops by itself two hours after the start. The position buttons only work while it records. The current run and direction are stored in `calibration_session`, and the rest in these tables, with times in UTC:
+The server derives the trips and their direction from the order and the times of the pushes. A trip ends when the car turns, or after five minutes without a push, and counts if it goes from D or E to A or B, or back. The page shows how many trips it has since the start. The pushed buttons of the current trip are green.
 
-- `calibration_beacons`: `received_at`, `run`, `direction`, `scanner`, `beacon_mac`, `rssi` and the scanner's `uptime_ms`.
+The server records the beacons until you click **Stop recording**, also when the page is closed. It stops by itself two hours after the start. The position buttons only work while it records. It uses these tables, with times in UTC:
+
+- `calibration_beacons`: `received_at`, `scanner`, `beacon_mac`, `rssi` and the scanner's `uptime_ms`.
   The type and name are in `beacons`: join on `beacons.mac_address = calibration_beacons.beacon_mac`.
-- `calibration_marks`: `pressed_at`, `run`, `direction` and `position`, which is an area (`C`) or a crossing (`C-D`, in both directions).
+- `calibration_marks`: `pressed_at` and `position`, which is an area (`C`) or a crossing (`C-D`).
 
-Without a connection, for example when the phone leaves the Wi-Fi, the page keeps the pushes and sends them later with the time at which they were made. Beacons received in the meantime then get the right run and direction too, but a start or stop only takes effect when it reaches the server. Use the [public address](#access-from-public-addresses) to stay connected on mobile data.
+Without a connection, for example when the phone leaves the Wi-Fi, the page keeps the pushes and sends them later with the time at which they were made. A start or stop only takes effect when it reaches the server. Use the [public address](#access-from-public-addresses) to stay connected on mobile data.
 
 ## Leaving and returning
 
@@ -193,12 +195,12 @@ The server follows every beacon that has a [filter](#network-and-node-api), and 
 
 Scanner 1 is at the front corner of the house and scanner 2 at the back corner, facing each other. Their node names are `scanner-1` and `scanner-2`; set `FRONT_SCANNER` and `BACK_SCANNER` in `instance/config.py` if yours have other names. The events are recognized between the road and scanner 1:
 
-- **Leaving**: the tag passed scanner 1 after scanner 2, and scanner 2 now receives it better than scanner 1, but weaker than between the scanners. A car that stops on the driveway and goes back to the garage does not leave.
+- **Leaving**: the tag passed scanner 1 after scanner 2, and both scanners now receive it much weaker than between the scanners. A car that stops on the driveway and goes back to the garage does not leave.
 - **Returning**: the tag was away, and scanner 1 starts to receive it better than scanner 2.
 
 A new tag counts as being at home. If leaving is missed, the tag still counts as being at home, so its next return is not recognized either. After that it is right again.
 
-The signal levels are relative to the strongest signal of the tag at the scanners. That comes from the runs on the [calibrate page](#calibrate-page), so calibrate a new type of tag first, and restart the server to use the runs. The levels then follow the median of the last 10 times that the tag left, by at most 10 dB. The log gets a warning if the signal of a tag becomes weak, or if far fewer beacons are received than usual. The detection is in `driveway/detection.py`.
+The signal levels are relative to the strongest signal of the tag at the scanners. That comes from the trips recorded on the [calibrate page](#calibrate-page), so calibrate a new type of tag first, and restart the server to use the latest 10 trips. The levels then follow the median of the last 10 times that the tag left, by at most 10 dB. The log gets a warning if the signal of a tag becomes weak, or if far fewer beacons are received than usual. The detection is in `driveway/detection.py`.
 
 If **Operate the garage automatically** is on, on the configuration page, the server then operates the adopted garage node. It is off at first, and there must be exactly one garage node.
 
@@ -211,4 +213,4 @@ A door that is stopped halfway is left as it is, because the direction of the ne
 
 **The door closes without anyone watching.** Only use this with a door that stops or reverses by itself when something is in the way.
 
-The configuration page shows the latest events and what was done, and the log has them too. The table `tag_events` has all events, with times in UTC. `trip_beacons` has the beacons received from a minute before a tag comes near a scanner until two minutes after, for 30 days.
+The configuration page shows the latest events and what was done, and the log has them too. The table `tag_events` has all events, with times in UTC. `trip_beacons` has the beacons received from a minute before a tag passes a scanner until two minutes after, for 30 days.

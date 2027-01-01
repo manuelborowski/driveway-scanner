@@ -8,6 +8,7 @@ from datetime import datetime, timedelta, timezone
 from statistics import median
 from typing import Any
 
+from driveway.calibration import calibration_trips
 from driveway.config import BACK_SCANNER, FRONT_SCANNER
 from driveway.database import connect_db
 from driveway.detection import DEFAULT_PEAK, TagDetector
@@ -21,8 +22,8 @@ MAX_SHIFT = 10
 WEAK_PASSES = 3
 WEAK_DB = 6
 PASS_SECONDS = 30
-# Beacons are kept while a tag is near the scanners and for a while after. A parked car sends over 100,000 a day.
-NEAR = -20
+# Beacons are kept when a tag passes a scanner and for a while after. A tag that stays at home sends over 100,000 a day.
+NEAR = -12
 TRIP_SECONDS = 120
 KEEP_DAYS = 30
 LATEST_EVENTS = 20
@@ -39,7 +40,7 @@ class TagEvent:
 @dataclass
 class _Tag:
     detector: TagDetector
-    # Peak according to the calibration runs.
+    # Peak according to the calibration trips.
     calibrated: float
     store_until: float = float("-inf")
 
@@ -59,18 +60,17 @@ def tag_label(mac: str) -> str:
 
 
 def _calibrated_peak(mac: str) -> float:
-    """The median peak of the runs on the calibrate page, between the first and last button of each."""
+    """The median peak of the latest trips recorded on the calibrate page."""
+    peaks = []
     with connect_db() as db:
-        rows = db.execute("""
-            SELECT AVG(peak) FROM (
-                SELECT b.run, b.direction, b.scanner, MAX(b.rssi) AS peak FROM calibration_beacons b
-                JOIN (SELECT run, direction, MIN(pressed_at) AS first, MAX(pressed_at) AS last FROM calibration_marks
-                      GROUP BY run, direction HAVING COUNT(DISTINCT position) > 4) r
-                    ON r.run=b.run AND r.direction=b.direction AND b.received_at BETWEEN r.first AND r.last
-                WHERE b.beacon_mac=? AND b.scanner IN (?, ?) GROUP BY b.run, b.direction, b.scanner
-            ) GROUP BY run, direction HAVING COUNT(*)=2
-        """, (mac, FRONT_SCANNER, BACK_SCANNER)).fetchall()
-    return median(row[0] for row in rows) if rows else DEFAULT_PEAK
+        for trip in calibration_trips():
+            rows = db.execute("""
+                SELECT MAX(rssi) FROM calibration_beacons
+                WHERE beacon_mac=? AND scanner IN (?, ?) AND received_at BETWEEN ? AND ? GROUP BY scanner
+            """, (mac, FRONT_SCANNER, BACK_SCANNER, trip["started_at"], trip["ended_at"])).fetchall()
+            if len(rows) == 2:
+                peaks.append((rows[0][0] + rows[1][0]) / 2)
+    return median(peaks[-PASSES:]) if peaks else DEFAULT_PEAK
 
 
 def _passes(mac: str) -> list[dict[str, Any]]:

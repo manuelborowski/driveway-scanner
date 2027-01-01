@@ -1,9 +1,9 @@
 """Recognize a car that leaves or returns, from the signal of its BLE tag at the two scanners.
 
 Scanner 1 is at the front corner of the house and scanner 2 at the back corner, facing each other. Between the road
-and scanner 1 (area B) a tag is behind scanner 1, so scanner 2 receives it better there. The events are recognized
-where the two signals cross in that area. They also cross between the scanners and beyond scanner 2, so the order in
-which the tag passed the scanners and the strength of the signal decide which crossing it is.
+and scanner 1 (area B) a tag is behind scanner 1, so scanner 2 receives it better there. A return is recognized where
+the two signals cross in that area. A tag that leaves can be out of range before they cross, so leaving is recognized
+when both signals fade after the tag passed scanner 1. They also fade beyond scanner 2, but then it passed that one last.
 """
 
 from collections import deque
@@ -15,8 +15,9 @@ DEFAULT_PEAK = -54
 # otherwise a car that goes back to the garage could look like one that leaves.
 PASSED_1 = -11
 PASSED_2 = -16
-# Between the scanners, scanner 2 receives more than this.
-IN_AREA_B_MAX = -23
+# Both signals are weaker than this after leaving. Between the scanners, scanner 2 receives more.
+LEAVING_1 = -31
+LEAVING_2 = -23
 # Weaker signals say nothing about the position.
 RETURNING_1 = -27
 RETURNING_2 = -34
@@ -55,8 +56,9 @@ class TagDetector:
             self._passed[scanner] = now
         level_1, level_2 = self._level(1, now), self._level(2, now)
         if self.home:
+            # Silence is not a weak signal: a scanner can miss some beacons of a tag nearby.
             if (self._passed[1] > self._passed[2] and now - self._passed[1] < PASS_SECONDS
-                    and level_1 + MARGIN <= level_2 < self.peak + IN_AREA_B_MAX):
+                    and SILENT < level_1 <= self.peak + LEAVING_1 and SILENT < level_2 < self.peak + LEAVING_2):
                 self.home = False
                 return "leaving"
         elif level_1 >= level_2 + MARGIN and level_1 >= self.peak + RETURNING_1 and level_2 >= self.peak + RETURNING_2:

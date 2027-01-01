@@ -1,4 +1,4 @@
-// Calibrate page: shows the received beacons, and records the run, the direction and the position of the car.
+// Calibrate page: shows the received beacons, and records the position of the car.
 const REFRESH_MS = 1000;
 const QUEUE_KEY = 'calibration-queue';
 
@@ -6,14 +6,15 @@ const field = document.querySelector('#beacons');
 const notice = document.querySelector('#notice');
 const recordingButton = document.querySelector('#recording');
 const positions = [...document.querySelectorAll('[data-position]')];
-const directions = [...document.querySelectorAll('[data-direction]')];
+// From the garage to the road, as on the page.
+const order = positions.map((button) => button.dataset.position);
 // Changes that the server has not confirmed yet, oldest first. They survive a reload of the page.
 const queue = JSON.parse(localStorage.getItem(QUEUE_KEY) || '[]');
-// The run, direction, pushed buttons and whether beacons are recorded. The server only sets the first three when the page opens.
+// Whether beacons are recorded, and the pushed buttons since the car last turned. The server only sets the buttons when the page opens.
 let session = null;
 let sending = false;
 let online = true;
-let beaconCount = 0;
+let counts = '';
 
 async function post(path, body) {
   const response = await fetch(`api/calibration/${path}`, {
@@ -42,45 +43,34 @@ async function sendQueue() {
 }
 
 function record(path, body) {
-  queue.push({path, at: Date.now(), body: {run: session.run, direction: session.direction, ...body}});
+  queue.push({path, at: Date.now(), body});
   saveQueue();
   render();
   sendQueue();
 }
 
-function changeSession(change) {
-  session = {...session, ...change, pressed: new Set()};
-  beaconCount = 0;
-  record('session', {});
+function markPressed(position) {
+  const {pressed} = session;
+  const places = pressed.map((item) => order.indexOf(item));
+  const step = order.indexOf(position) - places.at(-1);
+  // When the car turns, a new trip starts at the last pushed button.
+  if ((places.at(-1) - places[0]) * step < 0) pressed.splice(0, pressed.length - 1);
+  pressed.push(position);
 }
 
 function render() {
-  const {run, direction, pressed, recording} = session;
+  const {pressed, recording} = session;
   recordingButton.textContent = recording ? 'Stop recording' : 'Start recording';
   recordingButton.dataset.recording = recording;
   recordingButton.disabled = false;
-  document.querySelector('#run').textContent = `Run ${run}`;
-  document.querySelector('#previous-run').disabled = run <= 1;
-  document.querySelector('#next-run').disabled = false;
-  for (const button of directions) {
-    button.disabled = false;
-    button.setAttribute('aria-pressed', button.dataset.direction === direction);
-  }
   for (const button of positions) {
-    const {position} = button.dataset;
     button.disabled = !recording;
-    button.setAttribute('aria-pressed', pressed.has(position));
-    if (position.includes('-')) {
-      // The garage is at the top, so the car goes down when it leaves.
-      const [low, high] = position.split('-');
-      button.textContent = direction === 'leaving' ? `${high} ↓ ${low}` : `${low} ↑ ${high}`;
-      button.setAttribute('aria-label', direction === 'leaving' ? `From ${high} to ${low}` : `From ${low} to ${high}`);
-    }
+    button.setAttribute('aria-pressed', pressed.includes(button.dataset.position));
   }
 }
 
 function renderNotice() {
-  if (online) notice.textContent = session ? `Beacons recorded in this run: ${beaconCount}` : '';
+  if (online) notice.textContent = counts;
   else notice.textContent = queue.length ? `No connection. ${queue.length} to send later.` : 'No connection with the server.';
 }
 
@@ -93,7 +83,7 @@ function renderBeacons(beacons) {
 
 async function refresh() {
   await sendQueue();
-  // Without the queued changes, the server's run and direction are out of date.
+  // Without the queued changes, the server's state is out of date.
   if (queue.length) return;
   const shown = session;
   try {
@@ -101,12 +91,10 @@ async function refresh() {
     if (!response.ok) throw new Error(`Request failed (${response.status})`);
     const state = await response.json();
     online = true;
-    if (!session) {
-      session = {run: state.run, direction: state.direction, pressed: new Set(state.pressed)};
-    }
+    if (!session) session = {pressed: state.pressed};
     // Not if a button was pushed during the request.
     if (!queue.length && (shown === session || !shown)) {
-      beaconCount = state.beacon_count;
+      counts = `Trips: ${state.leaving_count} leaving, ${state.returning_count} returning. Beacons: ${state.beacon_count}`;
       // The server also stops by itself after a while.
       if (session.recording !== state.recording) {
         session.recording = state.recording;
@@ -124,17 +112,12 @@ async function poll() {
 }
 
 recordingButton.addEventListener('click', () => {
-  session = {...session, recording: !session.recording};
+  session = {recording: !session.recording, pressed: []};
   record('recording', {recording: session.recording});
 });
-document.querySelector('#previous-run').addEventListener('click', () => changeSession({run: session.run - 1}));
-document.querySelector('#next-run').addEventListener('click', () => changeSession({run: session.run + 1}));
-directions.forEach((button) => button.addEventListener('click', () => {
-  if (button.dataset.direction !== session.direction) changeSession({direction: button.dataset.direction});
-}));
 positions.forEach((button) => button.addEventListener('click', () => {
   const {position} = button.dataset;
-  session.pressed.add(position);
+  markPressed(position);
   // The id lets the server ignore a repeated request.
   record('marks', {position, id: `${Date.now()}-${Math.random().toString(36).slice(2)}`});
 }));

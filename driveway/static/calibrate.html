@@ -21,14 +21,6 @@
     button:disabled { opacity: .4; cursor: default; }
     #recording { height: 44px; border-radius: 12px; background: var(--mint); color: #12251a; }
     #recording[data-recording="true"] { background: #e8776c; color: #2a0f0c; }
-    .controls { display: flex; justify-content: space-between; gap: 10px; }
-    .run, .direction { display: flex; align-items: center; height: 44px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); overflow: hidden; }
-    .run button { width: 46px; height: 100%; background: transparent; color: var(--mint); font-size: 26px; line-height: 1; }
-    .run output { min-width: 58px; text-align: center; font-weight: 700; white-space: nowrap; }
-    .direction { flex: 1; max-width: 220px; }
-    .direction button { flex: 1; height: 100%; background: transparent; color: var(--muted); }
-    .direction button[aria-pressed="true"] { background: var(--mint); color: #12251a; }
-    .direction button:focus-visible, .run button:focus-visible { outline-offset: -3px; }
 
     /* Rows from the garage down to the road: E, D-E, D, C-D, C, B-C, B, A-B, A. */
     .map { display: grid; grid-template-columns: 170px 34px 1fr; grid-template-rows: 56px repeat(7, 46px) 56px; }
@@ -56,17 +48,6 @@
   <label><span>Received beacons: time, scanner, RSSI (dBm), tag</span>
     <textarea id="beacons" readonly></textarea></label>
   <button type="button" id="recording" disabled>Start recording</button>
-  <div class="controls">
-    <div class="run" role="group" aria-label="Current run">
-      <button type="button" id="previous-run" aria-label="Previous run" disabled>&minus;</button>
-      <output id="run">Run</output>
-      <button type="button" id="next-run" aria-label="Next run" disabled>+</button>
-    </div>
-    <div class="direction" role="group" aria-label="Direction">
-      <button type="button" data-direction="leaving" aria-pressed="false" disabled>Leaving</button>
-      <button type="button" data-direction="returning" aria-pressed="false" disabled>Returning</button>
-    </div>
-  </div>
   <div class="map">
     <div class="garage"></div><div class="driveway"></div><div class="road"></div>
     <div class="house"><span class="name">House</span></div>
@@ -74,13 +55,13 @@
     <span class="scanner" style="grid-row: 4" role="img" aria-label="Scanner 2">2</span>
     <span class="scanner" style="grid-row: 6" role="img" aria-label="Scanner 1">1</span>
     <button type="button" class="area" style="grid-row: 1" data-position="E" aria-pressed="false" disabled>E</button>
-    <button type="button" class="crossing" style="grid-row: 2" data-position="D-E" aria-pressed="false" disabled></button>
+    <button type="button" class="crossing" style="grid-row: 2" data-position="D-E" aria-label="Between E and D" aria-pressed="false" disabled>E ↕ D</button>
     <button type="button" class="area" style="grid-row: 3" data-position="D" aria-pressed="false" disabled>D</button>
-    <button type="button" class="crossing" style="grid-row: 4" data-position="C-D" aria-pressed="false" disabled></button>
+    <button type="button" class="crossing" style="grid-row: 4" data-position="C-D" aria-label="Between D and C" aria-pressed="false" disabled>D ↕ C</button>
     <button type="button" class="area" style="grid-row: 5" data-position="C" aria-pressed="false" disabled>C</button>
-    <button type="button" class="crossing" style="grid-row: 6" data-position="B-C" aria-pressed="false" disabled></button>
+    <button type="button" class="crossing" style="grid-row: 6" data-position="B-C" aria-label="Between C and B" aria-pressed="false" disabled>C ↕ B</button>
     <button type="button" class="area" style="grid-row: 7" data-position="B" aria-pressed="false" disabled>B</button>
-    <button type="button" class="crossing" style="grid-row: 8" data-position="A-B" aria-pressed="false" disabled></button>
+    <button type="button" class="crossing" style="grid-row: 8" data-position="A-B" aria-label="Between B and A" aria-pressed="false" disabled>B ↕ A</button>
     <button type="button" class="area" style="grid-row: 9" data-position="A" aria-pressed="false" disabled>A</button>
   </div>
   <p id="notice" class="notice" role="status"></p>

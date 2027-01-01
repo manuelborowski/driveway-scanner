@@ -35,12 +35,10 @@ def init_db() -> None:
                 PRIMARY KEY (node_type, name)
             )
         """)
-        # One row: the run and direction selected on the calibrate page, and when recording ends.
+        # One row: when recording on the calibrate page started and ends.
         db.execute("""
             CREATE TABLE IF NOT EXISTS calibration_session (
                 id INTEGER PRIMARY KEY CHECK(id = 1),
-                run INTEGER NOT NULL DEFAULT 1,
-                direction TEXT NOT NULL DEFAULT 'leaving',
                 started_at TEXT NOT NULL DEFAULT '',
                 recording_until TEXT NOT NULL DEFAULT ''
             )
@@ -50,8 +48,6 @@ def init_db() -> None:
             CREATE TABLE IF NOT EXISTS calibration_beacons (
                 id INTEGER PRIMARY KEY,
                 received_at TEXT NOT NULL,
-                run INTEGER NOT NULL,
-                direction TEXT NOT NULL,
                 scanner TEXT NOT NULL,
                 beacon_mac TEXT NOT NULL,
                 rssi INTEGER NOT NULL,
@@ -62,8 +58,6 @@ def init_db() -> None:
             CREATE TABLE IF NOT EXISTS calibration_marks (
                 id TEXT PRIMARY KEY,
                 pressed_at TEXT NOT NULL,
-                run INTEGER NOT NULL,
-                direction TEXT NOT NULL,
                 position TEXT NOT NULL
             )
         """)
@@ -71,6 +65,11 @@ def init_db() -> None:
         for table, column in (("beacons", "type"), ("beacons", "name"), ("calibration_session", "recording_until")):
             if not db.execute("SELECT 1 FROM pragma_table_info(?) WHERE name=?", (table, column)).fetchone():
                 db.execute(f"ALTER TABLE {table} ADD COLUMN {column} TEXT NOT NULL DEFAULT ''")
+        # Columns removed in version 0.17. The trips and their direction follow from the pushed buttons.
+        for table in ("calibration_session", "calibration_beacons", "calibration_marks"):
+            for column in ("run", "direction"):
+                if db.execute("SELECT 1 FROM pragma_table_info(?) WHERE name=?", (table, column)).fetchone():
+                    db.execute(f"ALTER TABLE {table} DROP COLUMN {column}")
         # One row: whether the events below operate the garage.
         db.execute("""
             CREATE TABLE IF NOT EXISTS garage_control (

@@ -26,7 +26,13 @@ def normalize_mac(mac: str) -> str:
 
 def all_beacons() -> list[dict[str, Any]]:
     with connect_db() as db:
-        return [dict(row) for row in db.execute("SELECT mac_address, type, name, min_rssi FROM beacons ORDER BY mac_address")]
+        rows = db.execute("SELECT mac_address, type, name, min_rssi, enabled FROM beacons ORDER BY mac_address")
+        return [{**dict(row), "enabled": bool(row["enabled"])} for row in rows]
+
+
+def beacon_disabled(mac: str) -> bool:
+    with connect_db() as db:
+        return db.execute("SELECT 1 FROM beacons WHERE mac_address=? AND NOT enabled", (mac,)).fetchone() is not None
 
 
 async def sync_beacon_filters() -> None:
@@ -54,11 +60,13 @@ async def save_beacon(beacon: Beacon) -> dict[str, Any]:
     before = beacon_filters()
     with connect_db() as db:
         db.execute("""
-            INSERT INTO beacons(mac_address, type, name, min_rssi) VALUES (?, ?, ?, ?)
-            ON CONFLICT(mac_address) DO UPDATE SET type=excluded.type, name=excluded.name, min_rssi=excluded.min_rssi
-        """, (mac, beacon.type, beacon.name, beacon.min_rssi))
+            INSERT INTO beacons(mac_address, type, name, min_rssi, enabled) VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT(mac_address) DO UPDATE SET type=excluded.type, name=excluded.name, min_rssi=excluded.min_rssi,
+                enabled=excluded.enabled
+        """, (mac, beacon.type, beacon.name, beacon.min_rssi, beacon.enabled))
         db.commit()
-    logger.info("Saved beacon %s: %s %s, minimum RSSI %s", mac, beacon.type, beacon.name, beacon.min_rssi)
+    logger.info("Saved beacon %s: %s %s, minimum RSSI %s, %s", mac, beacon.type, beacon.name, beacon.min_rssi,
+                "enabled" if beacon.enabled else "disabled")
     # The nodes do not use the type and name.
     if beacon_filters() != before:
         await sync_beacon_filters()

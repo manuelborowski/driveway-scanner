@@ -33,7 +33,8 @@ def init_db() -> None:
                 mac_address TEXT PRIMARY KEY,
                 type TEXT NOT NULL DEFAULT '',
                 name TEXT NOT NULL DEFAULT '',
-                min_rssi INTEGER NOT NULL CHECK(min_rssi BETWEEN -127 AND 0)
+                min_rssi INTEGER NOT NULL CHECK(min_rssi BETWEEN -127 AND 0),
+                enabled INTEGER NOT NULL DEFAULT 1
             )
         """)
         db.execute("""
@@ -78,6 +79,9 @@ def init_db() -> None:
         for table, column in (("beacons", "type"), ("beacons", "name"), ("calibration_session", "recording_until")):
             if not _has_column(db, table, column):
                 db.execute(f"ALTER TABLE {table} ADD COLUMN {column} TEXT NOT NULL DEFAULT ''")
+        # Column added in version 0.18.
+        if not _has_column(db, "beacons", "enabled"):
+            db.execute("ALTER TABLE beacons ADD COLUMN enabled INTEGER NOT NULL DEFAULT 1")
         for table in old_tables:
             columns = ", ".join(row["name"] for row in db.execute("SELECT name FROM pragma_table_info(?)", (table,)))
             db.execute(f"INSERT INTO {table}({columns}) SELECT {columns} FROM old_{table}")

@@ -177,7 +177,7 @@ def presence_overview() -> dict[str, Any]:
     """The state of each tag and the latest events, for the configuration page."""
     with connect_db() as db:
         tags = [dict(row) for row in db.execute("""
-            SELECT mac_address, type, name, (SELECT event FROM tag_events WHERE beacon_mac=mac_address ORDER BY id DESC LIMIT 1) AS event
+            SELECT mac_address, type, name, enabled, (SELECT event FROM tag_events WHERE beacon_mac=mac_address ORDER BY id DESC LIMIT 1) AS event
             FROM beacons ORDER BY mac_address
         """)]
         events = [dict(row) for row in db.execute("""

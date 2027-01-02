@@ -67,6 +67,7 @@ class Beacon(BaseModel):
     type: Literal["Eye Beacon", "BCN02"]
     name: Annotated[str, StringConstraints(strip_whitespace=True, max_length=40)] = ""
     min_rssi: int = Field(ge=-127, le=0)
+    enabled: bool = True
 
 
 class BeaconObservation(BaseModel):

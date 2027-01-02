@@ -31,6 +31,7 @@ async function refresh(forceNodeType = null, forceBeaconRender = false) {
       <input name="name" maxlength="40" value="${esc(beacon.name)}" placeholder="Name" aria-label="Name of ${esc(beacon.mac_address)}">
       <select name="type" required aria-label="Type of ${esc(beacon.mac_address)}">${typeOptions(beacon.type)}</select>
       <input name="min_rssi" type="number" min="-127" max="0" value="${esc(beacon.min_rssi)}" required aria-label="Minimum RSSI for ${esc(beacon.mac_address)}">
+      <label class="toggle"><input name="enabled" type="checkbox"${beacon.enabled ? ' checked' : ''} aria-label="Enable ${esc(beacon.mac_address)}"> Enabled</label>
       <button type="submit">Update</button></form></td><td><button class="remove" data-delete="${esc(beacon.mac_address)}">Remove</button></td></tr>`).join('');
     document.querySelector('#beacons').innerHTML = beacons.length
       ? `<table class="beacon-table"><thead><tr><th>MAC address</th><th>Name, type and minimum RSSI (dBm)</th><th></th></tr></thead><tbody>${beaconRows}</tbody></table>`
@@ -66,7 +67,7 @@ async function updateBeacon(event) {
   const notice = document.querySelector('#beacon-notice');
   notice.textContent = '';
   try {
-    await api('api/beacons', {method: 'POST', body: JSON.stringify(beaconValues(form.dataset.mac, data))});
+    await api('api/beacons', {method: 'POST', body: JSON.stringify({...beaconValues(form.dataset.mac, data), enabled: data.has('enabled')})});
     notice.textContent = `Updated ${form.dataset.mac}.`;
     await refresh(null, true);
   } catch (error) { notice.textContent = error.message; }

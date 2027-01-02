@@ -13,7 +13,7 @@ async function refreshEvents() {
     controlSwitch.disabled = false;
   }
   document.querySelector('#tag-locations').textContent = tags
-    .map((tag) => `${tagLabel(tag, tag.mac_address)}: ${tag.event === 'leaving' ? 'away' : 'at home'}`).join(' · ');
+    .map((tag) => `${tagLabel(tag, tag.mac_address)}: ${tag.enabled ? (tag.event === 'leaving' ? 'away' : 'at home') : 'disabled'}`).join(' · ');
   const rows = events.map((event) => `
     <tr><td>${esc(new Date(event.occurred_at).toLocaleString('en-GB'))}</td><td>${esc(tagLabel(event, event.beacon_mac))}</td>
     <td>${esc(EVENT_TEXT[event.event] || event.event)}</td><td>${esc(event.result)}</td></tr>`).join('');

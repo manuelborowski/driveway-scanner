@@ -107,7 +107,11 @@ Adoption reads `GET /api/v1/settings` on the node and checks that it is the same
 
 The server selects its local IPv4 route to each node. Set `CALLBACK_BASE_URL` in `instance/config.py` if a specific node-reachable base URL is needed (for example `http://192.168.1.203:5124`).
 
-Beacon filters are saved in SQLite, with the type (Eye Beacon or BCN02) and name of the beacon for use on the pages. The MAC address and minimum RSSI are also sent to each adopted scanner when a filter changes. The server checks the filters and the heartbeat interval saved on a node, and corrects them, at the first heartbeat after the node powers up, after the server restarts, or after a change could not be delivered. It recognizes a power-up by the `uptime_seconds` in the heartbeat, so the node's heartbeat callback must point to this server. If a callback comes from a new IP address, the server stores that too.
+Beacon filters are saved in SQLite, with the type (Eye Beacon or BCN02) and name of the beacon for use on the pages. The MAC address and minimum RSSI are also sent to each adopted scanner when a filter changes.
+
+Clear **Enabled** and click **Update** to ignore a beacon without removing it. The scanners then no longer get its filter, and the server does not record it, follow it or operate the garage for it. When it is enabled again, it counts as being where it last was: at home or away.
+
+The server checks the filters and the heartbeat interval saved on a node, and corrects them, at the first heartbeat after the node powers up, after the server restarts, or after a change could not be delivered. It recognizes a power-up by the `uptime_seconds` in the heartbeat, so the node's heartbeat callback must point to this server. If a callback comes from a new IP address, the server stores that too.
 
 A new node type that follows this API can be adopted without changes to the server. To show its state on the page, add a `statusText` for it to `NODE_TYPES` in `driveway/static/js/nodes.js`.
 

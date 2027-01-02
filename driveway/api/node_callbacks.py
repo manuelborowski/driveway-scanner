@@ -6,7 +6,7 @@ from typing import Any
 from fastapi import APIRouter, BackgroundTasks, Body, HTTPException
 from pydantic import ValidationError
 
-from driveway.beacon_service import normalize_mac
+from driveway.beacon_service import beacon_disabled, normalize_mac
 from driveway.calibration import record_calibration_beacon
 from driveway.garage_control import handle_event
 from driveway.node_service import record_log, record_status, sync_node
@@ -50,6 +50,9 @@ def record_beacon(beacon: BeaconObservation) -> TagEvent | None:
         "uptime_ms": beacon.uptime_ms,
         "received_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
     }
+    # A scanner that could not be reached still has the filter.
+    if beacon_disabled(record["beacon_mac"]):
+        return None
     with received_beacons_lock:
         received_beacons.appendleft(record)
     record_calibration_beacon(record)

@@ -21,9 +21,9 @@ _NODE_STATE = (node_statuses, node_firmware, node_synced, node_sync_errors)
 
 
 def beacon_filters() -> list[dict[str, Any]]:
-    """The filters as the nodes know them, without the type and name of the beacon."""
+    """The filters as the nodes know them: only of enabled beacons, without the type and name."""
     with connect_db() as db:
-        return [dict(row) for row in db.execute("SELECT mac_address, min_rssi FROM beacons ORDER BY mac_address")]
+        return [dict(row) for row in db.execute("SELECT mac_address, min_rssi FROM beacons WHERE enabled ORDER BY mac_address")]
 
 
 def get_node(node_type: str, name: str) -> dict[str, Any] | None:

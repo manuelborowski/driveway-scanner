@@ -199,8 +199,8 @@ The server follows every beacon that has a [filter](#network-and-node-api), and 
 
 Scanner 1 is at the front corner of the house and scanner 2 at the back corner, facing each other. Their node names are `scanner-1` and `scanner-2`; set `FRONT_SCANNER` and `BACK_SCANNER` in `instance/config.py` if yours have other names. The events are recognized between the road and scanner 1:
 
-- **Leaving**: the tag passed scanner 1 after scanner 2, and both scanners now receive it much weaker than between the scanners. A car that stops on the driveway and goes back to the garage does not leave.
-- **Returning**: the tag was away, and scanner 1 starts to receive it better than scanner 2.
+- **Leaving**: since its last return, the tag passed scanner 1 after scanner 2, and both scanners now receive it much weaker than between the scanners. A car that stops on the driveway and goes back to the garage does not leave.
+- **Returning**: the tag was away, and scanner 1 starts to receive it better than scanner 2. Since it left, its signal must have been weak or absent for 15 seconds, so that a car waiting at the road does not open the door. A car that comes back sooner has to open the door itself.
 
 A new tag counts as being at home. If leaving is missed, the tag still counts as being at home, so its next return is not recognized either. After that it is right again.
 
@@ -213,7 +213,7 @@ If **Operate the garage automatically** is on, on the configuration page, the se
 | Returning | Opens, also if it is closing | On |
 | Leaving | Closes. If it is still opening, the server waits until it is open. | Off |
 
-A door that is stopped halfway is left as it is, because the direction of the next pulse is not certain. If the door was closed, the garage node switches the light off again after five minutes. If it was already open, the light stays on until it is switched off.
+If the door does not start to move within six seconds, the server sends one more pulse, because the opener can miss a pulse while it finishes a movement. A door that is stopped halfway is left as it is, because the direction of the next pulse is not certain. If the door was closed, the garage node switches the light off again after five minutes. If it was already open, the light stays on until it is switched off.
 
 **The door closes without anyone watching.** Only use this with a door that stops or reverses by itself when something is in the way.
 

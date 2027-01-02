@@ -16,6 +16,8 @@ logger = logging.getLogger("driveway.garage")
 PULSE_SECONDS = 2
 # The state changes once the door has left its limit switch.
 START_SECONDS = 6
+# The opener ignores a pulse, or takes it as a stop, while it is still finishing a movement. Then a second one is needed.
+PULSES = 2
 # The node reports a door that does not reach its limit switch in 30 seconds as stopped.
 DOOR_SECONDS = 35
 
@@ -84,6 +86,8 @@ async def _operate_door(event: TagEvent) -> str:
             await asyncio.sleep(1)
             name, status = await _status(event)
             if status["port"] != "opening":
+                await asyncio.sleep(PULSE_SECONDS)
+                name, status = await _status(event)
                 break
     elif status["port"] == "stopped":
         # The direction of the next pulse is not certain.
@@ -92,13 +96,17 @@ async def _operate_door(event: TagEvent) -> str:
         return f"Door already {status['port']}"
     if status["port"] not in (("closed", "stopped") if opening else ("open",)):
         raise _NotOperated(f"Door left as it is, because it is {status['port']}")
-    await pulse_node("garage", name, "port")
-    for _ in range(START_SECONDS):
-        await asyncio.sleep(1)
-        _, status = await _status(event)
-        if status["port"] in (done, busy):
-            return f"Door {status['port']}"
-    raise _NotOperated(f"Door does not move after a pulse, it is {status['port']}")
+    for _ in range(PULSES):
+        await pulse_node("garage", name, "port")
+        for _ in range(START_SECONDS):
+            await asyncio.sleep(1)
+            _, status = await _status(event)
+            if status["port"] in (done, busy):
+                return f"Door {status['port']}"
+        # Not if it stopped halfway, because the direction of the next pulse is not certain.
+        if status["port"] not in ("open", "closed"):
+            break
+    raise _NotOperated(f"Door does not move as it should, it is {status['port']}")
 
 
 async def _operate_light(event: TagEvent) -> str:

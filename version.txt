@@ -17,3 +17,4 @@
 0.17: also starts with SQLite older than 3.35
 0.18: enable or disable each tag
 0.19: no return while the car waits at the road, no leaving while it drives in, second pulse if the door does not move
+0.20: favicon

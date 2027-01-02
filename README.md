@@ -15,7 +15,7 @@ A small FastAPI and SQLite service for adopting `driveway-scanner-node`, `garage
 - `driveway/node_client.py` sends requests to the nodes.
 - `driveway/database.py`, `driveway/schemas.py`, and `driveway/*_service.py` hold persistence, request models, and shared operations.
 - `version.txt` lists one version per line (`0.1: initial version`); the highest one is shown on both pages.
-- `driveway/static/` contains the pages and styles; page JavaScript is under `driveway/static/js/`.
+- `driveway/static/` contains the pages and styles; page JavaScript is under `driveway/static/js/`. The pages have `img/favicon.svg` as their icon, except the mobile page, which has the garage icon.
 
 ## Run
 
